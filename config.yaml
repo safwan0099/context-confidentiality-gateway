@@ -3,8 +3,8 @@
 # so a full run needs a paid key or another provider here.
 frontier: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
 # local: an open-weight model small enough for one on-premise GPU.
-local: {provider: groq, name: openai/gpt-oss-20b, min_interval: 40, max_tokens: 1500}
+local: {provider: groq, name: openai/gpt-oss-20b, min_interval: 45, max_tokens: 1000}
 attacker: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
 paths: [frontier_full, local_only, tokenise_only]
 use_ner: true
-workers: 3
+workers: 2
