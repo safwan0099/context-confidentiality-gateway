@@ -122,6 +122,6 @@ def test_gate_uses_only_tasks_both_paths_completed():
 def test_governing_law_needs_the_jurisdiction(ds):
     cs, ts = ds
     t = next(t for t in ts if t["kind"] == "governing_law")
-    assert all("agreement" not in g.lower() and len(g.split()) <= 4 for c in cs for g in c["governing_law"])
+    assert all("agreement" not in g.lower() and len(g.split()) <= 4 for c in cs.values() for g in c["governing_law"])
     assert grade(t, "Agreement") == 0.0
     assert grade(t, t["gold"][0]) == 1.0
