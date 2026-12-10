@@ -59,7 +59,16 @@ def grade(task: dict, answer: str) -> float:
     raise ValueError(kind)
 
 
+# jurisdictions whose names contain another jurisdiction's name
+LONGER = ["west virginia", "new mexico", "new england", "new south wales", "northern ireland", "south africa",
+          "western australia", "south australia", "north korea", "south korea", "papua new guinea",
+          "british columbia", "district of columbia"]
+
+
 def _names(answer: str, jurisdiction: str) -> bool:
     """True if the answer names the jurisdiction itself, not a longer one such as West Virginia."""
-    pattern = r"(?<!west )(?<!new )(?<!north )(?<!south )(?<!east )\b" + re.escape(norm(jurisdiction)) + r"\b"
-    return bool(re.search(pattern, answer))
+    want = norm(jurisdiction)
+    for longer in LONGER:
+        if want in longer and want != longer:
+            answer = answer.replace(longer, " ")
+    return bool(re.search(r"\b" + re.escape(want) + r"\b", answer))

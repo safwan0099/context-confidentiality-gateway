@@ -128,3 +128,4 @@ def test_governing_law_needs_the_jurisdiction(ds):
     assert grade({**t, "gold": ["Virginia"]}, "West Virginia") == 0.0
     assert grade({**t, "gold": ["Virginia"]}, "Commonwealth of Virginia") == 1.0
     assert grade({**t, "gold": ["New York"]}, "State of New York") == 1.0
+    assert grade({**t, "gold": ["Texas"]}, "A new Texas agreement") == 1.0
