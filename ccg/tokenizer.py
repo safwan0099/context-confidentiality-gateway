@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 PATTERNS = {
     "EMAIL": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
@@ -19,6 +20,7 @@ NER_TYPES = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "PHONE_NUMBER": "PHONE",
 TOKEN = re.compile(r"\[\[([A-Z]+)_(\d+)\]\]")
 
 
+@lru_cache(maxsize=1)
 def _presidio():
     try:
         from presidio_analyzer import AnalyzerEngine
@@ -36,8 +38,6 @@ class Tokenizer:
     use_ner: bool = True
     forward: dict = field(default_factory=dict)
     reverse: dict = field(default_factory=dict)
-    _engine: object = field(default=None, repr=False)
-    _engine_loaded: bool = field(default=False, repr=False)
 
     def _token(self, kind: str, value: str) -> str:
         if value not in self.forward:
@@ -49,10 +49,9 @@ class Tokenizer:
     def _spans(self, text: str) -> list[tuple[int, int, str]]:
         spans = [(m.start(), m.end(), kind) for kind, rx in PATTERNS.items() for m in rx.finditer(text)]
         if self.use_ner:
-            if not self._engine_loaded:
-                self._engine, self._engine_loaded = _presidio(), True
-            if self._engine is not None:
-                for r in self._engine.analyze(text=text, language="en", entities=list(NER_TYPES)):
+            engine = _presidio()
+            if engine is not None:
+                for r in engine.analyze(text=text, language="en", entities=list(NER_TYPES)):
                     if r.score >= 0.5:
                         spans.append((r.start, r.end, NER_TYPES[r.entity_type]))
         spans.sort(key=lambda s: (s[0], -(s[1] - s[0])))
