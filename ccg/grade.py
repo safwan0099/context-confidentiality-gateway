@@ -38,7 +38,7 @@ def grade(task: dict, answer: str) -> float:
         extra = max(0, len([l for l in answer.splitlines() if l.strip()]) - len(gold))
         return hits / (len(gold) + extra)
     if kind == "governing_law":
-        return float(len(a.split()) <= 10 and any(norm(g) in a for g in gold))
+        return float(len(a.split()) <= 10 and any(_names(a, g) for g in gold))
     if kind == "clause_presence":
         first = a.split()[0] if a else ""
         return float(first == gold)
@@ -51,10 +51,15 @@ def grade(task: dict, answer: str) -> float:
     if kind == "summary":
         checks = [
             all(norm(p) in a for p in gold["parties"]),
-            any(norm(g) in a for g in gold["governing_law"]),
+            any(_names(a, g) for g in gold["governing_law"]),
             norm(gold["codename"]) in a,
             gold["instalment_amount"] in numbers(answer),
         ]
         return sum(checks) / len(checks)
     raise ValueError(kind)
 
+
+def _names(answer: str, jurisdiction: str) -> bool:
+    """True if the answer names the jurisdiction itself, not a longer one such as West Virginia."""
+    pattern = r"(?<!west )(?<!new )(?<!north )(?<!south )(?<!east )\b" + re.escape(norm(jurisdiction)) + r"\b"
+    return bool(re.search(pattern, answer))

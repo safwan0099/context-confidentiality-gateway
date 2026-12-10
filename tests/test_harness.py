@@ -125,3 +125,6 @@ def test_governing_law_needs_the_jurisdiction(ds):
     assert all("agreement" not in g.lower() and len(g.split()) <= 4 for c in cs.values() for g in c["governing_law"])
     assert grade(t, "Agreement") == 0.0
     assert grade(t, t["gold"][0]) == 1.0
+    assert grade({**t, "gold": ["Virginia"]}, "West Virginia") == 0.0
+    assert grade({**t, "gold": ["Virginia"]}, "Commonwealth of Virginia") == 1.0
+    assert grade({**t, "gold": ["New York"]}, "State of New York") == 1.0
