@@ -93,9 +93,13 @@ def summarise(rows: list[dict]) -> dict:
             "exact_leak": rate("exact"),
             "attacker_leak": rate("attacker"),
         }
-    if out.get("frontier_full", {}).get("quality") and "quality" in out.get("local_only", {}):
-        ratio = out["local_only"]["quality"] / out["frontier_full"]["quality"]
-        out["gate"] = {"local_over_frontier": ratio,
+    # the gate compares the two paths on the tasks both completed, so quota gaps cannot skew it
+    ok = {p: {r["task"]: r["score"] for r in by_path.get(p, []) if not r["error"]} for p in ("frontier_full", "local_only")}
+    shared = sorted(set(ok["frontier_full"]) & set(ok["local_only"]))
+    frontier_q = sum(ok["frontier_full"][t] for t in shared)
+    if shared and frontier_q:
+        ratio = sum(ok["local_only"][t] for t in shared) / frontier_q
+        out["gate"] = {"shared_tasks": len(shared), "local_over_frontier": ratio,
                        "verdict": "router only" if ratio >= 0.9 else "delegation worth testing"}
     return out
 
