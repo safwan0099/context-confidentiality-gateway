@@ -33,11 +33,13 @@ class Model:
     min_interval: float = 0.0
     cache_dir: Path = Path(".cache/llm")
     base_url: str | None = None
+    max_tokens: int | None = None
+    extra: dict = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _last: float = field(default=0.0, repr=False)
 
     def _key(self, messages, temperature) -> str:
-        blob = json.dumps([self.provider, self.name, messages, temperature], sort_keys=True)
+        blob = json.dumps([self.provider, self.name, messages, temperature, self.extra], sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()
 
     def chat(self, messages: list[dict], temperature: float = 0.0, outbound: list | None = None) -> str:
@@ -55,7 +57,9 @@ class Model:
         base, env = PROVIDERS[self.provider]
         base = self.base_url or base
         headers = {"Authorization": f"Bearer {os.environ[env]}"}
-        body = {"model": self.name, "messages": messages, "temperature": temperature}
+        body = {"model": self.name, "messages": messages, "temperature": temperature, **self.extra}
+        if self.max_tokens:
+            body["max_tokens"] = self.max_tokens
         delay = 5.0
         for _ in range(8):
             with self._lock:
@@ -66,6 +70,8 @@ class Model:
             r = httpx.post(f"{base}/chat/completions", headers=headers, json=body, timeout=180)
             if r.status_code == 429 and "per day" in r.text.lower():
                 raise QuotaExhausted(f"{self.provider}/{self.name}: daily quota exhausted")
+            if r.status_code in (413, 429) and "too large" in r.text.lower():
+                raise RuntimeError(f"{self.provider}/{self.name}: request too large: {r.text[:300]}")
             if r.status_code in (429, 500, 502, 503, 504):
                 retry = r.headers.get("retry-after")
                 time.sleep(min(float(retry), 90) if retry and retry.replace(".", "").isdigit() else delay)

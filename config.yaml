@@ -1,7 +1,9 @@
-# Free-tier stand-ins. The frontier role is the strongest Gemini model the free tier allows,
-# and the local role is an open-weight model small enough for one on-premise GPU.
+# Free-tier stand-ins; summary.json records which models produced a result.
+# frontier/attacker: gemini-4-hydrogen is capped at 20 requests per day on the free tier,
+# so a full run needs a paid key or another provider here.
 frontier: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
-local: {provider: groq, name: qwen/qwen3.8-27b, min_interval: 30}
+# local: an open-weight model small enough for one on-premise GPU.
+local: {provider: groq, name: openai/gpt-oss-20b, min_interval: 40, max_tokens: 1500}
 attacker: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
 paths: [frontier_full, local_only, tokenise_only]
 use_ner: true
