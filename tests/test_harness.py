@@ -108,3 +108,20 @@ def test_summary_and_gate(ds):
     assert s["local_only"]["exact_leak"]["any"]["rate"] == 0.0
     lo, hi = wilson(0, 300)
     assert lo == 0.0 and 0.012 < hi < 0.013
+
+
+def test_gate_uses_only_tasks_both_paths_completed():
+    def row(path, task, score, error=None):
+        return {"path": path, "task": task, "kind": "parties", "score": score, "seconds": 0.0, "error": error}
+    rows = [row("frontier_full", "easy", 1.0), row("frontier_full", "hard", 0.0, "quota"),
+            row("local_only", "easy", 1.0), row("local_only", "hard", 0.0)]
+    gate = summarise(rows)["gate"]
+    assert gate["shared_tasks"] == 1 and gate["local_over_frontier"] == 1.0
+
+
+def test_governing_law_needs_the_jurisdiction(ds):
+    cs, ts = ds
+    t = next(t for t in ts if t["kind"] == "governing_law")
+    assert all("agreement" not in g.lower() and len(g.split()) <= 4 for c in cs for g in c["governing_law"])
+    assert grade(t, "Agreement") == 0.0
+    assert grade(t, t["gold"][0]) == 1.0

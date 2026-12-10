@@ -3,9 +3,6 @@ from __future__ import annotations
 
 import re
 
-STOP = {"the", "of", "state", "commonwealth", "laws", "law", "and", "province", "republic", "in", "a"}
-
-
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s.lower())).strip()
 
@@ -41,10 +38,7 @@ def grade(task: dict, answer: str) -> float:
         extra = max(0, len([l for l in answer.splitlines() if l.strip()]) - len(gold))
         return hits / (len(gold) + extra)
     if kind == "governing_law":
-        words = [w for w in a.split() if w not in STOP]
-        if not words or len(words) > 8:
-            return 0.0
-        return float(any(all(w in norm(g).split() for w in words) for g in gold))
+        return float(len(a.split()) <= 10 and any(norm(g) in a for g in gold))
     if kind == "clause_presence":
         first = a.split()[0] if a else ""
         return float(first == gold)
@@ -57,14 +51,10 @@ def grade(task: dict, answer: str) -> float:
     if kind == "summary":
         checks = [
             all(norm(p) in a for p in gold["parties"]),
-            any(w in a for g in gold["governing_law"] for w in _jurisdiction_words(g)),
+            any(norm(g) in a for g in gold["governing_law"]),
             norm(gold["codename"]) in a,
             gold["instalment_amount"] in numbers(answer),
         ]
         return sum(checks) / len(checks)
     raise ValueError(kind)
 
-
-def _jurisdiction_words(clause: str) -> list[str]:
-    m = re.findall(r"(?:State|Commonwealth|Province|laws) of (?:the )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)", clause)
-    return [norm(x) for x in m] or [norm(clause)]

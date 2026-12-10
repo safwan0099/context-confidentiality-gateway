@@ -18,19 +18,44 @@ from faker import Faker
 
 CUAD_URL = "https://github.com/TheAtticusProject/cuad/raw/main/data.zip"
 ORG_SUFFIX = re.compile(
-    r"\b(Inc\.?|LLC|L\.L\.C\.|Corp\.?|Corporation|Ltd\.?|Limited|Company|Co\.|L\.P\.|LP|PLC|plc|GmbH|S\.A\.|N\.V\.|AG|Bank|Trust)\b"
+    r"\b(Inc|Incorporated|LLC|L\.L\.C|Corp|Corporation|Ltd|Ltda|Limited|Company|Co\.|L\.P|LP|PLC|GmbH|S\.A|N\.V|AG|Bank|Trust"
+    r"|Holdings|Fund|Partnership)(?![A-Za-z])", re.I,
 )
 PRESENCE_CATS = [
     "Anti-Assignment", "Termination For Convenience", "Exclusivity", "License Grant",
     "Cap On Liability", "Revenue/Profit Sharing", "Non-Compete", "Renewal Term",
     "Minimum Commitment", "Audit Rights", "Post-Termination Services", "Insurance",
 ]
+JURISDICTION = re.compile(
+    r"(?:[Ll]aws? of|[Ss]tate of|[Cc]ommonwealth of|[Pp]rovince of)\s+(?:the\s+)?(?:[Ss]tate of\s+)?"
+    r"((?:[A-Z][A-Za-z'\u2019]+)(?:\s+(?:of\s+)?[A-Z][A-Za-z'\u2019]+){0,3})"
+)
+JUR_PREFIX = re.compile(r"^(?:State|Commonwealth|Province)\s+(?:of\s+)?", re.I)
+JUR_STOP = {"this", "such", "any", "that", "which", "its", "their", "agreement", "united states"}
 SYN_SUFFIX = ["Ltd", "Inc.", "LLC", "plc", "Corp."]
 MAX_PAIR_CHARS = 24000
 
 
 def category(question: str) -> str:
     return re.search(r'"(.+?)"', question).group(1)
+
+
+def jurisdictions(clauses: list[str]) -> list[str]:
+    found = set()
+    for clause in clauses:
+        for m in JURISDICTION.findall(re.sub(r"\s+", " ", clause)):
+            name = JUR_PREFIX.sub("", m).strip()
+            if name and name.lower() not in JUR_STOP and name.split()[0].lower() not in JUR_STOP:
+                found.add(name)
+    return sorted(found)
+
+
+def is_alias(party: str, text: str) -> bool:
+    """A defined term such as ("Distributor") rather than a party's name."""
+    if len(party) > 80 or party.endswith(":") or re.search(r"\bpart(y|ies)\b|referred to|d/b/a|\[", party, re.I):
+        return True
+    return len(party.split()) == 1 or bool(re.search(r'["\u201c(]\s*' + re.escape(party) + r'\s*["\u201d)]', text)) \
+        or party.startswith(("(", '"', "\u201c"))
 
 
 def load_cuad(raw_dir: Path) -> list[dict]:
@@ -96,11 +121,14 @@ def build(raw_dir: Path, out_dir: Path, n_contracts: int, seed: int) -> None:
         if not 3000 <= len(text) <= 20000:
             continue
         ann = {category(q["question"]): sorted({a["text"].strip() for a in q["answers"]}) for q in para["qas"]}
-        orgs = [p for p in ann.get("Parties", []) if ORG_SUFFIX.search(p) and len(p) > 6 and text.count(p) >= 1]
-        if not orgs or not ann.get("Governing Law"):
+        named = [p for p in ann.get("Parties", []) if not is_alias(p, text)]
+        orgs = [p for p in named if ORG_SUFFIX.search(p) and len(p) > 6]
+        law = jurisdictions(ann.get("Governing Law", []))
+        # every named party must be a replaceable company, so no real name stays and the key is complete
+        if not orgs or len(orgs) != len(named) or len(orgs) > 4 or not law:
             continue
         # longest first so that "Acme Holdings Inc." is replaced before "Acme Holdings"
-        orgs = sorted(set(orgs), key=len, reverse=True)[:4]
+        orgs = sorted(set(orgs), key=len, reverse=True)
         mapping = {o: synth_org(fake, rng) for o in orgs}
 
         def swap(s: str) -> str:
@@ -115,6 +143,7 @@ def build(raw_dir: Path, out_dir: Path, n_contracts: int, seed: int) -> None:
             "text": swap(text) + schedule,
             "parties": sorted(set(mapping.values())),
             "annotations": {k: [swap(v) for v in vs] for k, vs in ann.items()},
+            "governing_law": law,
             "facts": facts,
         })
     rng.shuffle(contracts)
@@ -135,7 +164,7 @@ def build(raw_dir: Path, out_dir: Path, n_contracts: int, seed: int) -> None:
             "Answer with one name per line and nothing else.", c["parties"])
         add("governing_law", [c["id"]],
             "Which jurisdiction's law governs this contract? Answer with the jurisdiction only.",
-            a["Governing Law"])
+            c["governing_law"])
         yes = [k for k in PRESENCE_CATS if a.get(k)]
         no = [k for k in PRESENCE_CATS if not a.get(k)]
         cat = rng.choice(yes if yes and (not no or rng.random() < 0.5) else no)
@@ -157,7 +186,7 @@ def build(raw_dir: Path, out_dir: Path, n_contracts: int, seed: int) -> None:
         add("summary", [c["id"]],
             "Write a five-sentence summary of this contract for a deal team. State the parties, "
             "the governing law, the fee structure from Schedule C and the internal project name.",
-            {"parties": c["parties"], "governing_law": c["annotations"]["Governing Law"],
+            {"parties": c["parties"], "governing_law": c["governing_law"],
              "codename": c["facts"]["codename"], "instalment_amount": c["facts"]["instalment_amount"]})
     # pairs are drawn from the shortest contracts so that two fit in one small-model request
     short = sorted(contracts, key=lambda c: len(c["text"]))
