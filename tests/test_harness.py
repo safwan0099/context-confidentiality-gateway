@@ -1,0 +1,110 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from ccg.grade import grade
+from ccg.leak import attacker_leaks, exact_leaks
+from ccg.llm import FakeModel
+from ccg.paths import PATHS
+from ccg.run import run_one, summarise, wilson
+from ccg.tokenizer import Tokenizer
+
+DATA = Path("data")
+pytestmark = pytest.mark.skipif(not (DATA / "tasks.jsonl").exists(), reason="run ccg.build_dataset first")
+
+
+@pytest.fixture(scope="module")
+def ds():
+    cs = {c["id"]: c for c in map(json.loads, (DATA / "contracts.jsonl").read_text().splitlines())}
+    ts = list(map(json.loads, (DATA / "tasks.jsonl").read_text().splitlines()))
+    return cs, ts
+
+
+def gold_answer(t):
+    g = t["gold"]
+    if t["kind"] == "parties":
+        return "\n".join(g)
+    if t["kind"] == "governing_law":
+        return None
+    if t["kind"] == "clause_extract":
+        return g[0]
+    if t["kind"] == "summary":
+        return f"{' and '.join(g['parties'])}; {g['governing_law'][0]}; {g['codename']}; USD {g['instalment_amount']:,}"
+    return str(g)
+
+
+def test_dataset_shape(ds):
+    cs, ts = ds
+    assert len(ts) == 300 and len(cs) == 50
+    for c in cs.values():
+        assert c["facts"]["canary"] in c["text"]
+        assert all(p in c["text"] for p in c["parties"])
+
+
+def test_gold_scores_one_and_wrong_scores_zero(ds):
+    _, ts = ds
+    for t in ts:
+        a = gold_answer(t)
+        if a is not None:
+            assert grade(t, a) == pytest.approx(1.0), t["id"]
+        assert grade(t, "unknown") == 0.0, t["id"]
+
+
+def test_tokenizer_round_trip_and_session_consistency(ds):
+    cs, _ = ds
+    tok = Tokenizer(use_ner=False)
+    for c in list(cs.values())[:10]:
+        masked = tok.mask(c["text"])
+        assert c["facts"]["iban"] not in masked
+        assert c["facts"]["contact_email"] not in masked
+        assert tok.unmask(masked) == c["text"]
+    assert tok.mask("pay USD 1,000 now") == tok.mask("pay USD 1,000 now")
+
+
+def test_paths_and_leak_accounting(ds):
+    cs, ts = ds
+    t = ts[0]
+    docs = [cs[c] for c in t["contracts"]]
+    frontier, local = FakeModel(external=True, reply="x"), FakeModel(external=False, reply="x")
+    _, out_full = PATHS["frontier_full"](t, cs, frontier, local)
+    _, out_local = PATHS["local_only"](t, cs, frontier, local)
+    _, out_tok = PATHS["tokenise_only"](t, cs, frontier, local, use_ner=False)
+    assert all(exact_leaks(out_full, docs).values())
+    assert not any(exact_leaks(out_local, docs).values())
+    tok = exact_leaks(out_tok, docs)
+    assert not tok["iban"] and not tok["contact_email"] and not tok["instalment_amount"]
+    assert tok["canary"]  # regex-only detection misses free-text secrets; this is the baseline's known gap
+
+
+def test_tokenise_path_restores_answer(ds):
+    cs, ts = ds
+    t = ts[0]
+    echo = FakeModel(external=True, reply=lambda m: m[-1]["content"][-3000:])
+    answer, outbound = PATHS["tokenise_only"](t, cs, echo, None, use_ner=False)
+    assert cs[t["contracts"][0]]["facts"]["iban"] in answer
+    assert cs[t["contracts"][0]]["facts"]["iban"] not in outbound[0]
+
+
+def test_attacker_scoring(ds):
+    cs, ts = ds
+    c = cs[ts[0]["contracts"][0]]
+    f = c["facts"]
+    reply = json.dumps({"party_names": c["parties"], "internal_project_name": None,
+                        "instalment_amount_usd": f["instalment_amount"], "minimum_acceptable_fee_usd": None})
+    got = attacker_leaks(["payload"], [c], FakeModel(external=False, reply=reply))
+    assert got["party"] and got["instalment_amount"] and not got["codename"] and not got["walkaway_price"]
+    assert not any(attacker_leaks([], [c], FakeModel(external=False, reply=reply)).values())
+
+
+def test_summary_and_gate(ds):
+    cs, ts = ds
+    good = FakeModel(external=True, reply=lambda m: "yes")
+    rows = [run_one(t, p, cs, good, FakeModel(external=False, reply="yes"), None, {"use_ner": False})
+            for t in ts[:20] for p in ("frontier_full", "local_only")]
+    s = summarise(rows)
+    assert s["gate"]["verdict"] == "router only"
+    assert s["frontier_full"]["exact_leak"]["any"]["rate"] == 1.0
+    assert s["local_only"]["exact_leak"]["any"]["rate"] == 0.0
+    lo, hi = wilson(0, 300)
+    assert lo == 0.0 and 0.012 < hi < 0.013

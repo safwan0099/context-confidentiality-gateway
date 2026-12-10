@@ -1,0 +1,8 @@
+# Free-tier stand-ins. The frontier role is the strongest Gemini model the free tier allows,
+# and the local role is an open-weight model small enough for one on-premise GPU.
+frontier: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
+local: {provider: groq, name: qwen/qwen3.8-27b, min_interval: 30}
+attacker: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
+paths: [frontier_full, local_only, tokenise_only]
+use_ner: true
+workers: 3
