@@ -36,7 +36,8 @@ proxy, with streaming and tool calls on both.
 - With `auto_label` enabled, a request without a label is labelled by the private model.
   It can only pick `internal`, `restricted` or `prohibited` unless configured otherwise, and
   anything but an exact label keeps the default route. A model can be fooled by text in the
-  request, so labels from a trusted connector are safer.
+  request, so labels from a trusted connector are safer. On 10 hand-written requests
+  `gpt-oss:20b` labelled one confidential request too loosely, so it is off by default.
 
 ```bash
 export GROQ_API_KEY=...
