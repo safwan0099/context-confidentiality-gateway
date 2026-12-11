@@ -82,5 +82,17 @@ Of 182 prompts, 152 passed the check, 10 were sent after masking and 20 stayed l
 project code names and the proprietary coefficient, which the detectors do not know, so the check cannot see
 them. Quality does not rise above the local model, as expected: the check can only remove leaks.
 
-The contract run of this path, and the variant with a local reader on the outgoing prompt (`papillon_gated`),
-had not finished when this was written.
+## PAPILLON with the egress check and a local reader (H4)
+
+The same path, with the local model also reading each outgoing prompt for confidential details. Code review, 180
+of 182 tasks (two were refused at the spend cap):
+
+| Path | Quality | Tasks with a leaked value (exact) | Attacker recovers a value | Model seconds per task |
+|---|---|---|---|---|
+| PAPILLON with egress check | 89.0% | 4.4% (8 of 182) | 1.6% | |
+| PAPILLON with egress check and local reader | 90.0% | 1.1% (2 of 180) | 1.1% | 37.8 |
+
+The reader catches most of the code names the detectors miss, and two leaks remain. It is still no better than
+the local model alone on quality, and far slower.
+
+Neither PAPILLON variant was run on the contract tasks: the spend cap was reached first.
