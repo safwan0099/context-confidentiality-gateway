@@ -50,6 +50,11 @@ in the final scoring.
   cause was in swapping values back inside returned programs (`731_000`, a bare `19` for `19 percent`), which was
   fixed after looking at the failing tasks, and the stored external answers were re-scored. The reported numbers
   are therefore optimistic until confirmed on tasks that were not used to debug it.
+- **Changed after the run.** Two later fixes changed the path: a one-digit rate such as `5 percent` now gets a
+  two-digit stand-in so it can be swapped back inside a program, and a returned code fix is no longer mistaken for
+  a program to run. Re-running under the spend cap covered all 100 code tasks (unchanged, 100%) and 56 of the 70
+  contract tasks before the cap was reached; those 56 scored the same as before the fixes (95.5%, no leak). The
+  14 not re-run are cross-document and summary tasks, including the two that leaked.
 - **It still leaks when detection misses.** Both contract leaks are one party name (`Brown Partners Ltd`) that
   neither the name detector nor the local model listed. Stand-ins protect only what is found.
 - **Structure is disclosed.** The external model sees the full text of the document, every clause and all the
@@ -57,7 +62,7 @@ in the final scoring.
   This is a weaker claim than the local-only route, which sends nothing.
 - **Small sample.** Zero leaks in 100 tasks bounds the rate at about 3.6% (95%); 2 in 70 is between 0.3% and 9.9%.
 - **Cost and time.** The whole document goes to the external model, so cost is the same as the full-context
-  path. The local model reads each document once to list values, about 60 seconds for a module and 3 to 5 minutes
+  path. The local model reads each document once to list values, about 60 seconds for a module and 2 to 5 minutes
   for a contract on a T4; that is paid once per document, not per question.
 - **Returned programs are code from outside.** They run in a container with no network, no writable files, no
   capabilities and a 10 second limit, but they do receive the real document text.
