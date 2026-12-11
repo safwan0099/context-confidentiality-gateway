@@ -21,6 +21,8 @@ def texts(body: dict) -> list[str]:
         elif isinstance(c, list):
             out += [p["text"] for p in c if isinstance(p, dict) and isinstance(p.get("text"), str)]
         out += [tc["function"].get("arguments") or "" for tc in m.get("tool_calls") or []]
+    # tool definitions leave with the request too, so policy and verifier must see them
+    out += [json.dumps(t, sort_keys=True) for t in body.get("tools") or []]
     return out
 
 
@@ -37,6 +39,10 @@ def map_texts(body: dict, fn) -> dict:
         for tc in m.get("tool_calls") or []:
             if tc["function"].get("arguments"):
                 tc["function"]["arguments"] = fn(tc["function"]["arguments"])
+    for t in body.get("tools") or []:
+        f = t.get("function") if isinstance(t, dict) else None
+        if isinstance(f, dict) and isinstance(f.get("description"), str):
+            f["description"] = fn(f["description"])
     return body
 
 
