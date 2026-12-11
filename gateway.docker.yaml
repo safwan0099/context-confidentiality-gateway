@@ -9,7 +9,7 @@ upstreams:
 policy:
   default_route: private
   secrets_route: private
-  labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
+  labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
   block_patterns: []
 use_ner: true
 session_ttl_seconds: 3600

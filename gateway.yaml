@@ -7,7 +7,7 @@ upstreams:
 policy:
   default_route: private        # unlabelled or unknown data never leaves
   secrets_route: private        # credentials found in a request force at least this route
-  labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
+  labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
   block_patterns: []            # regexes; a match refuses the request
 use_ner: true   # true: Presidio with spaCy; gliner: GLiNER (pip install ".[gliner]"); false: patterns only
 session_ttl_seconds: 3600

@@ -1,4 +1,4 @@
-"""Policy engine: maps a request to one of five routes.
+"""Policy engine: maps a request to one of four routes.
 
 A label (set by a trusted connector) picks the starting route. Content detectors can only make
 the route stricter, never looser, and anything unlabelled or unknown gets the default route.
@@ -13,8 +13,8 @@ import yaml
 
 from ..tokenizer import PATTERNS, secret_spans
 
-ROUTES = ["pass", "token", "delegate", "private", "block"]  # least to most strict
-DEFAULT_LABELS = {"public": "pass", "internal": "token", "confidential": "delegate",
+ROUTES = ["pass", "token", "private", "block"]  # least to most strict
+DEFAULT_LABELS = {"public": "pass", "internal": "token", "confidential": "private",
                   "restricted": "private", "prohibited": "block"}
 
 
@@ -34,13 +34,23 @@ def load_policy(policy: dict) -> dict:
     """Merges a packaged preset (policy.preset: legal | finance | code) under the configured policy."""
     name = policy.get("preset")
     if not name:
-        return policy
+        return _checked(policy)
     path = Path(__file__).parent.parent / "policies" / f"{name}.yaml"
     if not re.fullmatch(r"\w+", name) or not path.exists():
         raise ValueError(f"unknown policy preset: {name}")
     base = yaml.safe_load(path.read_text())
-    return {**base, **policy, "labels": {**base.get("labels", {}), **policy.get("labels", {})},
-            "escalate": base.get("escalate", []) + policy.get("escalate", [])}
+    return _checked({**base, **policy, "labels": {**base.get("labels", {}), **policy.get("labels", {})},
+                     "escalate": base.get("escalate", []) + policy.get("escalate", [])})
+
+
+def _checked(policy: dict) -> dict:
+    """Refuses to start on a route that does not exist, such as the removed `delegate`."""
+    named = [policy.get("default_route", "private"), policy.get("secrets_route", "private"),
+             *policy.get("labels", {}).values(), *(r.get("route") for r in policy.get("escalate", []))]
+    unknown = sorted({str(r) for r in named if r not in ROUTES})
+    if unknown:
+        raise ValueError(f"unknown route in policy: {', '.join(unknown)} (routes: {', '.join(ROUTES)})")
+    return policy
 
 
 def decide(text: str, label: str | None, policy: dict) -> Decision:

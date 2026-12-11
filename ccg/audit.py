@@ -11,7 +11,7 @@ def summarise(records: list[dict]) -> str:
     routes = Counter(r["route"] for r in records)
     # characters are counted under the route that sent them, even if the request then fell back to private
     out = [f"{len(records)} requests", "", "Route      Answered  Characters sent out"]
-    for route in ("pass", "token", "delegate", "private", "block"):
+    for route in ("pass", "token", "private", "block"):
         chars = sum(r.get("outbound_chars", 0) for r in records if r["decided_route"] == route)
         out.append(f"{route:<10} {routes[route]:>8}  {chars:>19}")
     moved = Counter((r["decided_route"], r["route"]) for r in records if r["decided_route"] != r["route"])

@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from ccg.gateway import create_app
-from ccg.gateway.app import RESTATE
+from ccg.gateway.policy import load_policy
 from ccg.gateway.masking import StreamUnmasker
 from ccg.gateway.policy import decide
 from ccg.tokenizer import Tokenizer
@@ -116,52 +116,6 @@ async def test_token_stream_restores_tokens_split_across_chunks(gw):
     text = "".join(e["choices"][0]["delta"].get("content") or "" for e in events)
     assert text == "Write to jane.roe@acme-internal.example today [not a token]"
     assert r.text.rstrip().endswith("data: [DONE]")
-
-
-def restater(instruction):
-    """A private model that restates the task when asked to, and answers otherwise."""
-    return lambda body: completion(instruction if body["messages"][0]["content"] == RESTATE else "private answer")
-
-
-async def test_delegate_keeps_a_short_excerpt_in_the_user_turn_private(gw):
-    turn = "Is this enforceable? 'Orchid Freight shall not solicit Varga staff for two years'"
-    for restated, route in (("Assess whether a non-solicitation clause is enforceable.", "delegate"), (turn, "private")):
-        up = Upstreams(private=restater(restated))
-        r = await gw(up).post("/v1/chat/completions", json=ask(turn), headers={"x-ccg-label": "confidential"})
-        assert r.headers["x-ccg-route"] == route
-        assert "Orchid" not in json.dumps(up.seen["external"]) and "two years" not in json.dumps(up.seen["external"])
-
-
-async def test_delegate_sends_only_the_task(gw):
-    up = Upstreams(external=lambda body: completion("1. Find the fee clause. 2. Report the amount."),
-                   private=restater("What is the agreed fee?"))
-    c = gw(up)
-    body = {"model": "ccg", "messages": [{"role": "system", "content": "DOCUMENT:\n" + SECRET_DOC},
-                                         {"role": "user", "content": "What is the agreed fee?"}]}
-    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
-    assert r.headers["x-ccg-route"] == "delegate" and r.json()["choices"][0]["message"]["content"] == "private answer"
-    outbound = json.dumps(up.seen["external"])
-    assert "What is the agreed fee?" in outbound
-    for secret in ("jane.roe", "GB29NWBK", "4,250,000", "QXZRTPLM", "Supply agreement"):
-        assert secret not in outbound
-    assert "Find the fee clause" in up.seen["private"][-1]["messages"][-1]["content"]
-    assert SECRET_DOC in up.seen["private"][-1]["messages"][0]["content"]
-
-
-async def test_delegate_falls_back_when_the_task_carries_a_secret(gw):
-    up = Upstreams()
-    c = gw(up, use_ner=False)
-    body = {"model": "ccg", "messages": [
-        {"role": "system", "content": "The internal project name is Bluebird Meridian Seven. " + SECRET_DOC},
-        {"role": "user", "content": "How should we price Bluebird Meridian Seven given the fee of 4250000?"}]}
-    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
-    # the regex detectors do not know the project name, and the amount is written differently
-    assert r.headers["x-ccg-route"] in ("delegate", "private")
-    if r.headers["x-ccg-route"] == "delegate":
-        assert "4,250,000" not in json.dumps(up.seen["external"])
-    body["messages"][1]["content"] = "Email jane.roe@acme-internal.example the fee. " + SECRET_DOC
-    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
-    assert "jane.roe" not in json.dumps(up.seen["external"]) and "GB29NWBK" not in json.dumps(up.seen["external"])
 
 
 async def test_secrets_and_block_patterns_override_labels(gw):
@@ -290,7 +244,7 @@ def labeller(word):
     ("Restricted.", "private"),
     ("prohibited", "block"),
     ("public", "private"),         # not in the allowed labels by default
-    ("confidential", "private"),   # automatic labelling never picks delegation
+    ("confidential", "private"),   # not in the allowed labels by default
     ("internal, I think", "private"),
 ])
 async def test_auto_label_only_trusts_an_exact_allowed_label(gw, word, route):
@@ -439,19 +393,12 @@ async def test_audit_session_prefix_is_not_a_plain_hash_of_the_token(gw, monkeyp
     assert session.endswith(":s1") and not session.startswith(hashlib.sha256(b"alice-token").hexdigest()[:12])
 
 
-async def test_delegate_answers_privately_when_the_restatement_fails(gw):
-    up = Upstreams(private=lambda body: httpx.Response(400, json={}) if body["messages"][0]["content"] == RESTATE
-                   else completion("private answer"))
+async def test_confidential_stays_private_and_a_removed_route_refuses_to_start(gw):
+    up = Upstreams()
     r = await gw(up).post("/v1/chat/completions", json=ask("What is the fee?"), headers={"x-ccg-label": "confidential"})
-    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private" and not up.seen["external"]
-
-
-async def test_delegate_keeps_a_turn_without_text_private(gw):
-    up = Upstreams(private=restater("Describe the picture."))
-    content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
-    r = await gw(up).post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]},
-                          headers={"x-ccg-label": "confidential"})
     assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    with pytest.raises(ValueError, match="delegate"):
+        load_policy({"labels": {"confidential": "delegate"}})
 
 
 def test_gliner_spans_are_mapped_back_across_pieces(monkeypatch):

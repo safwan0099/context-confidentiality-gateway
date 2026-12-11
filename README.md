@@ -18,8 +18,7 @@ proxy, with streaming and tool calls on both.
 |---|---|---|
 | `pass` | `public` | The request, unchanged. |
 | `token` | `internal` | The request with emails, phones, IBANs, amounts, reference codes and (with NER) names swapped for reversible tokens. The answer is restored locally. |
-| `delegate` | `confidential` | Only the user's task, restated by the private model without names, numbers or quotations, then masked. The external model returns a procedure and the private model applies it to the material. |
-| `private` | `restricted` | Nothing. The private model answers. |
+| `private` | `confidential`, `restricted` | Nothing. The private model answers. |
 | `block` | `prohibited` | Nothing. The request is refused with 403. |
 
 - The label comes from the `x-ccg-label` header or `metadata.ccg_label`. A missing or
@@ -135,6 +134,16 @@ router, not a delegation layer.
 
 Gate 2: `plan_out` earns its place if it closes at least 10% of the frontier gap, leaks
 on under 1% of tasks and adds under 10 seconds of model time per task.
+
+`plan_out` failed gate 2 on both workflows (`REPORT.md` for contracts, `REPORT_CODE.md`
+for code): it never beat the local model alone and added 6 to 8 seconds per task. The
+gateway therefore has no delegation route; the path stays in the benchmark so the result
+can be reproduced.
+
+A second workflow, code review, has 260 tasks over 40 synthetic Python modules with planted
+credentials, hosts and a proprietary coefficient: `python -m ccg.build_code_dataset`, then
+run with `--config config.code.yaml`. Its `bug_fix` grader runs model-written code, in a
+Docker container with no network or mounted files, so it needs Docker.
 
 ### Data
 
