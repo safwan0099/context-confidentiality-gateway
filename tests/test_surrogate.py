@@ -135,3 +135,13 @@ def test_an_answer_that_is_code_is_returned_not_replaced(monkeypatch):
     reply = "```python\ndef f():\n    return 1\n```"
     answer, _, meta = paths.surrogate(TASK, DOCS, Fake(reply), Fake("local"), use_ner=False, detect=False)
     assert (answer, meta["route"]) == (reply, "direct")
+
+
+def test_a_rate_stand_in_avoids_figures_already_in_the_text():
+    for key in "abcdefgh":
+        s = Surrogate(use_ner=False, key=key)
+        s.tok._token("TERM", "15 percent")
+        masked = s.mask("12 instalments, reduced by 15 percent. " + " ".join(map(str, range(10, 60))))
+        pct = int(masked.split("reduced by ")[1].split()[0])
+        assert pct >= 60
+        assert s.unmask(f"print(12 * (100 - {pct}))", program=True) == "print(12 * (100 - 15))"

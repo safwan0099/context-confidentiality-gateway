@@ -49,6 +49,7 @@ class Surrogate:
     fake: dict = field(default_factory=dict)   # real -> stand-in
     real: dict = field(default_factory=dict)   # stand-in (and its plain-digit form) -> real
     figures: set = field(default_factory=set)  # real values that are amounts, rates or constants
+    seen: str = ""                             # everything masked so far
     word: dict = field(default_factory=dict)   # real word -> stand-in word, inside phrases
     back: dict = field(default_factory=dict)   # stand-in word -> real word
 
@@ -136,6 +137,11 @@ class Surrogate:
             return self._words(value, attempt) if " " in value.strip() else self._shape(value, rng)
         return self._shape(value, rng)
 
+    def _taken(self, standin: str) -> bool:
+        """Whether a number in the stand-in already stands in the material as an ordinary figure: a program
+        that uses both could not be told which one to swap back."""
+        return any(re.search(rf"(?<![\d.,]){re.escape(n)}(?![\d]|[.,]\d)", self.seen) for n in NUMBER.findall(standin))
+
     def _standin(self, kind: str, value: str) -> str:
         if value not in self.fake:
             if kind in ("PERSON", "ORG", "TERM") and IDENT.fullmatch(value):
@@ -153,7 +159,7 @@ class Surrogate:
             s = value
             for attempt in range(20):
                 s = self._make(kind, value, attempt)
-                if s != value and s not in self.real and s not in self.fake:
+                if s != value and s not in self.real and s not in self.fake and not self._taken(s):
                     break
             else:
                 s = f"{self._shape(value, self._rng(value))}-{len(self.fake)}"
@@ -172,6 +178,7 @@ class Surrogate:
     def learn(self, text: str) -> None:
         """Register what the detectors find, then ask the local model which further values are confidential
         and treat each one found verbatim as known."""
+        self.seen += "\n" + text
         self.tok.mask(text)
         if self.detector is None:
             return
@@ -188,6 +195,7 @@ class Surrogate:
                 self.tok._token("TERM", item)
 
     def mask(self, text: str) -> str:
+        self.seen += "\n" + text
         masked = self.tok.mask(text)
         return TOKEN.sub(lambda m: self._standin(m.group(1), self.tok.reverse[m.group(0)])
                          if m.group(0) in self.tok.reverse else m.group(0), masked)
