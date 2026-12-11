@@ -22,14 +22,16 @@ def to_openai(body: dict) -> dict:
         if isinstance(content, str):
             messages.append({"role": m["role"], "content": content})
             continue
-        text, calls, results, images = [], [], [], []
+        text, calls, results, parts, images = [], [], [], [], False
         for b in content or []:
             if b.get("type") == "text":
                 text.append(b["text"])
+                parts.append({"type": "text", "text": b["text"]})
             elif b.get("type") == "image":
                 src = b.get("source") or {}
                 url = src.get("url") or f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
-                images.append({"type": "image_url", "image_url": {"url": url}})
+                parts.append({"type": "image_url", "image_url": {"url": url}})
+                images = True
             elif b.get("type") == "tool_use":
                 calls.append({"id": b["id"], "type": "function",
                               "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}})
@@ -39,7 +41,7 @@ def to_openai(body: dict) -> dict:
         if text or calls or images:
             msg = {"role": m["role"], "content": "\n".join(text) if text else None}
             if images:
-                msg["content"] = ([{"type": "text", "text": "\n".join(text)}] if text else []) + images
+                msg["content"] = parts  # keeps each caption next to its image
             if calls:
                 msg["tool_calls"] = calls
             messages.append(msg)

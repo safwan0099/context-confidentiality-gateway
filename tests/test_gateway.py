@@ -251,3 +251,12 @@ def test_missing_auth_token_refuses_to_start(monkeypatch):
     monkeypatch.delenv("CCG_TEST_TOKEN", raising=False)
     with pytest.raises(RuntimeError):
         create_app({**CFG, "auth_token_env": "CCG_TEST_TOKEN"})
+
+
+def test_anthropic_images_keep_their_place_between_text():
+    from ccg.gateway.anthropic import to_openai
+    img = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
+    body = {"messages": [{"role": "user", "content": [
+        {"type": "text", "text": "first"}, img, {"type": "text", "text": "second"}, img]}]}
+    kinds = [p["type"] for p in to_openai(body)["messages"][0]["content"]]
+    assert kinds == ["text", "image_url", "text", "image_url"]
