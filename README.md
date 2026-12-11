@@ -86,7 +86,7 @@ same way; none has been tested yet.
 If you already run a LiteLLM proxy, the same routes work as a callback instead of a separate gateway:
 
 ```bash
-pip install ".[litellm]"
+pip install ".[litellm,presidio]" && python -m spacy download en_core_web_lg
 CCG_CONFIG=litellm.ccg.yaml litellm --config litellm.proxy.yaml
 ```
 

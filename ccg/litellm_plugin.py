@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib.util
 import json
 import os
 import time
@@ -52,6 +53,10 @@ class ConfidentialityHook(CustomLogger):
         self.cfg = cfg
         self.policy = load_policy(cfg.get("policy", {}))
         self.use_ner = cfg.get("use_ner", True)
+        need = "gliner" if self.use_ner == "gliner" else "presidio_analyzer" if self.use_ner else None
+        if need and importlib.util.find_spec(need) is None:  # never mask without names silently
+            raise RuntimeError(f"use_ner is {self.use_ner!r} but {need} is not installed; "
+                               "install the matching extra or set use_ner: false")
         self.session_ttl = cfg.get("session_ttl_seconds", 3600)
         self.audit_path = Path(cfg.get("audit_log", "audit.jsonl"))
         self.audit_lock = asyncio.Lock()
