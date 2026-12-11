@@ -6,7 +6,7 @@ import pytest
 
 from ccg.gateway import create_app
 from ccg.gateway.policy import load_policy
-from ccg.gateway.masking import StreamUnmasker
+from ccg.gateway.masking import StreamUnmasker, mask_request, texts, unmask_message
 from ccg.gateway.policy import decide
 from ccg.tokenizer import Tokenizer
 from ccg.verifier import verify
@@ -491,6 +491,16 @@ async def test_a_secret_in_a_response_schema_keeps_the_request_private(gw):
     r = await gw(up).post("/v1/chat/completions", json=body, headers={"x-ccg-label": "public"})
     assert r.headers["x-ccg-route"] == "private"
     assert not up.seen["external"]
+
+
+def test_custom_tool_calls_are_masked_and_restored():
+    tok = Tokenizer(use_ner=False)
+    call = {"id": "c1", "type": "custom", "custom": {"name": "shell", "input": "mail jane.doe@acme.com"}}
+    body = {"messages": [{"role": "assistant", "content": None, "tool_calls": [call]}]}
+    assert "mail jane.doe@acme.com" in texts(body)
+    masked = mask_request(body, tok)["messages"][0]
+    assert masked["tool_calls"][0]["custom"]["input"] == "mail [[EMAIL_1]]"
+    assert unmask_message(masked, tok)["tool_calls"][0] == call
 
 
 def test_code_detectors_mask_hosts_and_assigned_credentials_but_not_code():

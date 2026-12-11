@@ -149,7 +149,10 @@ class ConfidentialityHook(CustomLogger):
             restored = unmask_message(choice.message.model_dump(), tok)
             choice.message.content = restored.get("content")
             for call, new in zip(choice.message.tool_calls or [], restored.get("tool_calls") or []):
-                call.function.arguments = new["function"]["arguments"]
+                if getattr(call, "function", None) is not None and isinstance(new.get("function"), dict):
+                    call.function.arguments = new["function"]["arguments"]
+                elif getattr(call, "custom", None) is not None and isinstance(new.get("custom"), dict):
+                    call.custom.input = new["custom"]["input"]
         return response
 
     async def async_post_call_failure_hook(self, request_data: dict, original_exception, user_api_key_dict,

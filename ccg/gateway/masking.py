@@ -20,7 +20,7 @@ def texts(body: dict) -> list[str]:
             out.append(c)
         elif isinstance(c, list):
             out += [p["text"] for p in c if isinstance(p, dict) and isinstance(p.get("text"), str)]
-        out += [tc["function"].get("arguments") or "" for tc in m.get("tool_calls") or []]
+        out += [_args(tc)[0].get(_args(tc)[1]) or "" for tc in m.get("tool_calls") or []]
     # tool definitions leave with the request too, so policy and verifier must see them
     out += [json.dumps(t, sort_keys=True) for t in body.get("tools") or []]
     out += _strings(body.get("response_format"))  # a response schema leaves too
@@ -36,6 +36,13 @@ def _strings(node) -> list[str]:
     if isinstance(node, list):
         return [s for v in node for s in _strings(v)]
     return []
+
+
+def _args(call: dict) -> tuple[dict, str]:
+    """Where a tool call keeps its text: function.arguments, or custom.input for a custom tool."""
+    if isinstance(call.get("function"), dict):
+        return call["function"], "arguments"
+    return (call["custom"], "input") if isinstance(call.get("custom"), dict) else ({}, "arguments")
 
 
 def has_media(body: dict) -> bool:
@@ -55,8 +62,9 @@ def map_texts(body: dict, fn) -> dict:
                 if isinstance(p, dict) and isinstance(p.get("text"), str):
                     p["text"] = fn(p["text"])
         for tc in m.get("tool_calls") or []:
-            if tc["function"].get("arguments"):
-                tc["function"]["arguments"] = fn(tc["function"]["arguments"])
+            holder, key = _args(tc)
+            if holder.get(key):
+                holder[key] = fn(holder[key])
     for t in body.get("tools") or []:
         f = t.get("function") if isinstance(t, dict) else None
         if isinstance(f, dict) and isinstance(f.get("description"), str):
@@ -84,8 +92,9 @@ def unmask_message(message: dict, tok: Tokenizer) -> dict:
     if isinstance(message.get("content"), str):
         message["content"] = unmask_text(message["content"], tok)
     for tc in message.get("tool_calls") or []:
-        if tc["function"].get("arguments"):
-            tc["function"]["arguments"] = unmask_text(tc["function"]["arguments"], tok, in_json=True)
+        holder, key = _args(tc)
+        if holder.get(key):  # function arguments are JSON, a custom tool's input is plain text
+            holder[key] = unmask_text(holder[key], tok, in_json=key == "arguments")
     return message
 
 
