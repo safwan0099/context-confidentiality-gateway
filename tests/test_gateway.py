@@ -579,3 +579,11 @@ def test_an_amount_is_not_matched_inside_a_longer_amount():
     tok2 = Tokenizer(use_ner=False)
     tok2._token("MONEY", "USD5000")
     assert verify("options: USD50000", "", tok2).ok and not verify("options: USD5000", "", tok2).ok
+
+
+def test_a_parameter_named_like_a_schema_keyword_has_its_description_masked():
+    tok = Tokenizer(use_ner=False)
+    params = {"type": "object", "properties": {"default": {"type": "string", "description": "mail ops@acme.com"}}}
+    tool = {"type": "function", "function": {"name": "t", "parameters": params}}
+    masked = mask_request({"messages": [], "tools": [tool]}, tok)
+    assert masked["tools"][0]["function"]["parameters"]["properties"]["default"]["description"] == "mail [[EMAIL_1]]"

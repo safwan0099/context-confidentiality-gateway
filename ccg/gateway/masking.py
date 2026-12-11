@@ -78,6 +78,9 @@ def _descriptions(node, fn) -> None:
         for k, v in node.items():
             if k == "description" and isinstance(v, str):
                 node[k] = fn(v)
+            elif k == "properties" and isinstance(v, dict):  # its keys are parameter names, not schema keywords
+                for schema in v.values():
+                    _descriptions(schema, fn)
             elif k not in ("enum", "const", "default", "examples"):  # allowed values are data, not documentation
                 _descriptions(v, fn)
     elif isinstance(node, list):
