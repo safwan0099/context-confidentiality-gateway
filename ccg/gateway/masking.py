@@ -26,6 +26,12 @@ def texts(body: dict) -> list[str]:
     return out
 
 
+def has_media(body: dict) -> bool:
+    """True when a message carries a part that is not text, such as an image."""
+    return any(not (isinstance(p, dict) and p.get("type") == "text")
+               for m in body.get("messages", []) if isinstance(m.get("content"), list) for p in m["content"])
+
+
 def map_texts(body: dict, fn) -> dict:
     body = copy.deepcopy(body)
     for m in body.get("messages", []):

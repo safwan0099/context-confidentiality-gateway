@@ -27,7 +27,7 @@ from ..delegate import plan_messages, procedure_note
 from ..tokenizer import Tokenizer
 from ..verifier import verify
 from . import anthropic
-from .masking import mask_request, texts, unmask_message, unmask_stream
+from .masking import has_media, mask_request, texts, unmask_message, unmask_stream
 from .policy import decide, load_policy
 
 RESTATE = ("Restate the user's final request as one generic instruction. Leave out every name, number, quotation "
@@ -135,7 +135,8 @@ class Gateway:
         all_text = "\n\n".join(texts(body))
         auto = None
         if (label is None and self.cfg.get("auto_label", {}).get("enabled")
-                and decide(all_text, None, self.policy).route != "block"):  # blocked text reaches no model
+                and decide(all_text, None, self.policy).route != "block"  # blocked text reaches no model
+                and not has_media(body)):  # the labeller cannot see images, so they keep the default route
             label = auto = await self.classify(all_text)
         decision = decide(all_text, label, self.policy)
         if auto:

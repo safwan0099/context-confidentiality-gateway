@@ -348,3 +348,12 @@ async def test_auto_label_never_reads_a_blocked_request(gw):
     c = gw(up, auto_label={"enabled": True}, policy={"block_patterns": ["project nightfall"]})
     r = await c.post("/v1/chat/completions", json=ask("Summarise Project Nightfall"))
     assert r.status_code == 403 and not up.seen["private"]
+
+
+async def test_auto_label_leaves_requests_with_images_private(gw):
+    up = Upstreams(private=labeller("internal"))
+    c = gw(up, auto_label={"enabled": True})
+    content = [{"type": "text", "text": "What is in this picture?"},
+               {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+    r = await c.post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
