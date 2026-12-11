@@ -12,8 +12,9 @@ Per request the hook blocks it (403), leaves it for the requested model (pass), 
 answer (token), or swaps the model for `private_model` (private). The label comes from `metadata.ccg_label`
 or the `x-ccg-label` header, the session from `metadata.ccg_session` or `x-ccg-session`.
 
-It covers chat completions only. Other call types that carry text (the Anthropic messages route, responses,
-embeddings) are refused unless `allow_other_calls: true`, because the hook cannot inspect them.
+It covers chat completions only. Every other call type (the Anthropic messages route, responses, embeddings,
+moderation, images, audio and the rest) is refused unless `allow_other_calls: true`, because the hook cannot
+inspect it.
 """
 from __future__ import annotations
 
@@ -36,9 +37,6 @@ from .tokenizer import Tokenizer
 from .verifier import verify
 
 CHAT = ("completion", "acompletion")
-UNINSPECTED = ("text_completion", "atext_completion", "embedding", "aembedding", "anthropic_messages",
-               "aanthropic_messages", "responses", "aresponses", "generate_content", "agenerate_content",
-               "generate_content_stream", "agenerate_content_stream")
 
 
 class ConfidentialityHook(CustomLogger):
@@ -79,7 +77,7 @@ class ConfidentialityHook(CustomLogger):
 
     async def async_pre_call_hook(self, user_api_key_dict, cache, data: dict, call_type):
         if call_type not in CHAT:
-            if call_type in UNINSPECTED and not self.cfg.get("allow_other_calls"):
+            if not self.cfg.get("allow_other_calls"):
                 raise HTTPException(403, {"error": f"{call_type} is not inspected by the confidentiality policy; "
                                                    "use chat completions"})
             return data

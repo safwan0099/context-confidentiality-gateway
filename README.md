@@ -101,8 +101,9 @@ that nothing but the masked messages reached the external one. On Python 3.10 th
 every request in its own callback dispatcher, so use 3.11 or later for the proxy.
 
 Differences from the gateway:
-- Chat completions only. The Anthropic messages, responses, embeddings and text-completion routes are refused,
-  because the callback cannot inspect them; `allow_other_calls: true` lets them through unchecked.
+- Chat completions only. Every other call (Anthropic messages, responses, embeddings, moderation, images,
+  audio) is refused, because the callback cannot inspect it; `allow_other_calls: true` lets them through
+  unchecked.
 - No automatic labelling.
 - No built-in fallback to the private model when the external one fails; use LiteLLM's own `fallbacks`.
 

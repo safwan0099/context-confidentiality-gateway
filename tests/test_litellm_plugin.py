@@ -41,6 +41,8 @@ async def test_routes_pick_the_model_or_refuse(hook):
     assert blocked.value.status_code == 403
     with pytest.raises(HTTPException):
         await hook.async_pre_call_hook(KEY, None, {"model": "frontier", "input": "x"}, "aresponses")
+    with pytest.raises(HTTPException):
+        await hook.async_pre_call_hook(KEY, None, {"model": "omni-moderation", "input": "x"}, "amoderation")
     assert [r["route"] for r in audit(hook)] == ["private", "pass", "private", "block"]
     assert "Acme" not in hook.audit_path.read_text()
 
