@@ -21,7 +21,7 @@ def summarise(records: list[dict]) -> str:
     out += ["", "Why (a request can have several reasons):"] + [f"  {k}: {n}" for k, n in reasons.most_common()]
     failed = [r for r in records if r.get("verifier") and not r["verifier"]["ok"]]
     if failed:
-        why = Counter(x.split(":")[0] for r in failed for x in r["verifier"]["reasons"])
+        why = Counter(x["check"] for r in failed for x in r["verifier"]["reasons"])
         out += ["", f"Verifier stopped {len(failed)} outbound payloads:"] + [f"  {k}: {n}" for k, n in why.most_common()]
     errors = Counter(r.get("status") for r in records if r.get("status", 200) not in (200, 403))
     if errors:

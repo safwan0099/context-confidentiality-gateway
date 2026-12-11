@@ -312,6 +312,9 @@ async def test_audit_summary_counts_routes_and_fallbacks(gw):
     await c.post("/v1/chat/completions", json=ask("hello"))
     text = summarise(c.audit())
     assert "2 requests" in text and "pass -> private: 1" in text and "unlabelled: 1" in text
+    stopped = {"route": "private", "decided_route": "token", "reasons": ["verifier_failed"],
+               "verifier": {"ok": False, "reasons": [{"check": "pattern", "type": "EMAIL", "sha256": "ab"}]}}
+    assert "pattern: 1" in summarise([stopped])
 
 
 async def test_auto_label_never_reads_a_blocked_request(gw):
