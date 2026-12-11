@@ -77,6 +77,8 @@ class Surrogate:
         keep = len(body) - len(body.rstrip("0")) if "." not in text else 0
         live = len(body) - keep
         new = rng.choice("123456789") + "".join(rng.choice("0123456789") for _ in range(live - 1)) if live else ""
+        if len(body) == 1:  # a lone digit gets two, so that it can be told from a literal when swapping back
+            return text.replace(body, str(rng.randint(11, 99)))
         if live and new[-1] == "0":
             new = new[:-1] + rng.choice("123456789")
         new += "0" * keep
@@ -128,8 +130,9 @@ class Surrogate:
             head = m.group(0) if m and len(value) - m.end() >= 8 else ""
             return head + self._shape(value[len(head):], rng)
         if kind == "TERM":
-            if re.fullmatch(r"[\d.,]+", value):
-                return self._number(value, rng)
+            m = re.fullmatch(r"([\d.,]*\d)( ?%| percent| per cent)?", value)
+            if m:
+                return self._number(m.group(1), rng) + (m.group(2) or "")
             return self._words(value, attempt) if " " in value.strip() else self._shape(value, rng)
         return self._shape(value, rng)
 
