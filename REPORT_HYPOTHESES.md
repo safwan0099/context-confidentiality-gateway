@@ -55,6 +55,8 @@ in the final scoring.
   a program to run. Re-running under the spend cap covered all 100 code tasks (unchanged, 100%) and 56 of the 70
   contract tasks before the cap was reached; those 56 scored the same as before the fixes (95.5%, no leak). The
   14 not re-run are cross-document and summary tasks, including the two that leaked.
+  A third fix, not re-run for lack of budget: a stand-in figure is no longer allowed to equal a number already in
+  the document (a 15 percent discount shown as 12 percent beside 12 instalments made a program ambiguous).
 - **It still leaks when detection misses.** Both contract leaks are one party name (`Brown Partners Ltd`) that
   neither the name detector nor the local model listed. Stand-ins protect only what is found.
 - **Structure is disclosed.** The external model sees the full text of the document, every clause and all the
