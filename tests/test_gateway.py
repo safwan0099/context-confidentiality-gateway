@@ -517,3 +517,21 @@ def test_code_tasks_grade_reference_answers_and_reject_wrong_ones():
             assert grade(t, f"`{g}`") == 1.0 and grade(t, "connect") == 0.0
             if t["kind"] != "config_extract":
                 assert grade(t, f"{g} or connect") == 0.0
+
+
+def test_code_attacker_matches_numbers_and_rejects_unreadable_replies():
+    from ccg.leak import attacker_leaks
+
+    class Attacker:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def chat(self, messages):
+            return self.reply
+
+    docs = [{"sensitive": {"margin_coefficient": ["1.1540"], "internal_host": ["db-1.acme.internal"]}}]
+    got = attacker_leaks(["x"], docs, Attacker('{"margin_coefficient": 1.154, "internal_host": null}'))
+    assert got == {"margin_coefficient": True, "internal_host": False}
+    assert not attacker_leaks(["x"], docs, Attacker('{"margin_coefficient": 11.154}'))["margin_coefficient"]
+    with pytest.raises(ValueError):
+        attacker_leaks(["x"], docs, Attacker('{"margin_coefficient": 1.15'))

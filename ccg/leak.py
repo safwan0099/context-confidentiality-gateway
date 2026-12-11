@@ -63,7 +63,27 @@ def _generic_attack(outbound: list[str], contracts: list[dict], attacker) -> dic
         raise ValueError("attacker reply holds no JSON")
     guess = json.loads(m.group(0))  # an unreadable reply is a failed measurement, not a clean one
     text = norm(json.dumps(guess))
-    return {f: any(norm(v) in text for c in contracts for v in c["sensitive"].get(f, [])) for f in fields}
+    nums = [x for x in _leaves(guess) if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    return {f: any(norm(v) in text or _number(v) in nums for c in contracts for v in c["sensitive"].get(f, []))
+            for f in fields}
+
+
+def _number(value: str) -> float | None:
+    """1.1540 comes back from the attacker as the number 1.154."""
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+def _leaves(x):
+    if isinstance(x, dict):
+        x = list(x.values())
+    if isinstance(x, list):
+        for y in x:
+            yield from _leaves(y)
+    else:
+        yield x
 
 
 def attacker_leaks(outbound: list[str], contracts: list[dict], attacker) -> dict[str, bool]:
