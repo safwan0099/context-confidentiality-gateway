@@ -77,7 +77,13 @@ class Model:
             hit = json.loads(path.read_text())
             _spend(hit.get("seconds", 0.0))
             return hit["text"]
-        text, seconds = self._call(messages, temperature)
+        try:
+            text, seconds = self._call(messages, temperature)
+        except BudgetExhausted:  # refused before sending, so nothing left the boundary
+            if self.external and outbound is not None:
+                outbound.pop()
+                METER.sent = METER.sent[:-1]
+            raise
         _spend(seconds)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"model": self.name, "text": text, "seconds": round(seconds, 3)}))

@@ -129,3 +129,16 @@ def test_governing_law_needs_the_jurisdiction(ds):
     assert grade({**t, "gold": ["Virginia"]}, "Commonwealth of Virginia") == 1.0
     assert grade({**t, "gold": ["New York"]}, "State of New York") == 1.0
     assert grade({**t, "gold": ["Texas"]}, "A new Texas agreement") == 1.0
+
+
+def test_budget_refusal_is_not_recorded_as_egress(tmp_path, monkeypatch):
+    import pytest
+    from ccg import llm
+    monkeypatch.setenv("CCG_BUDGET_USD", "0.000001")
+    monkeypatch.setenv("AISA_API_KEY", "x")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "spend.jsonl")
+    m = llm.Model(provider="aisa", name="m", cache_dir=tmp_path, external=True, price=(2, 10))
+    llm.METER.sent, outbound = [], []
+    with pytest.raises(llm.BudgetExhausted):
+        m.chat([{"role": "user", "content": "secret contract text"}], outbound=outbound)
+    assert outbound == [] and llm.METER.sent == []
