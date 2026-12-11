@@ -312,3 +312,32 @@ async def test_legacy_params_upstream_gets_max_tokens_and_no_disabled_tools(gw):
         "hello", max_completion_tokens=7, tools=tools, tool_choice="none"))
     sent = up.seen["private"][-1]
     assert sent["max_tokens"] == 7 and "max_completion_tokens" not in sent and "tools" not in sent
+
+
+@pytest.mark.parametrize("preset,text", [
+    ("legal", "PRIVILEGED & CONFIDENTIAL: advice on the dispute"),
+    ("finance", "Here are the management accounts for Q3"),
+    ("code", "connect to db01.corp and run the job"),
+])
+async def test_policy_presets_keep_matching_requests_private(gw, preset, text):
+    up = Upstreams()
+    c = gw(up, policy={"preset": preset})
+    r = await c.post("/v1/chat/completions", json=ask(text), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    r = await c.post("/v1/chat/completions", json=ask("What is two plus two?"), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "pass"
+
+
+def test_unknown_policy_preset_is_refused():
+    with pytest.raises(ValueError):
+        create_app({**CFG, "policy": {"preset": "../../etc/passwd"}})
+
+
+async def test_audit_summary_counts_routes_and_fallbacks(gw):
+    from ccg.audit import summarise
+    up = Upstreams(external=lambda body: httpx.Response(500, json={}))
+    c = gw(up)
+    await c.post("/v1/chat/completions", json=ask("hello"), headers={"x-ccg-label": "public"})
+    await c.post("/v1/chat/completions", json=ask("hello"))
+    text = summarise(c.audit())
+    assert "2 requests" in text and "pass -> private: 1" in text and "unlabelled: 1" in text

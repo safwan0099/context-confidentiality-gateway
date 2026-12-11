@@ -62,7 +62,33 @@ curl localhost:8080/v1/chat/completions -H "authorization: Bearer $CCG_TOKEN" \
 The external provider and policy are set in `gateway.docker.yaml`. Without a GPU the
 private model runs on CPU and is slow.
 
-Any OpenAI or Anthropic SDK works by pointing its base URL at the gateway.
+### Clients
+
+Any OpenAI or Anthropic client works by pointing its base URL at the gateway and using the
+gateway token as the API key. The model name is ignored; the gateway picks the upstream.
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8080/v1", api_key=CCG_TOKEN)
+client.chat.completions.create(model="ccg", messages=[...], extra_headers={"x-ccg-label": "internal"})
+
+from anthropic import Anthropic
+client = Anthropic(base_url="http://localhost:8080", api_key=CCG_TOKEN)
+client.messages.create(model="ccg", max_tokens=500, messages=[...], extra_headers={"x-ccg-label": "internal"})
+```
+
+Tools that read `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` can be pointed at the gateway the
+same way; none has been tested yet.
+
+### Policy presets and audit summary
+
+`policy: {preset: legal}` (or `finance`, `code`) loads a starting policy from `ccg/policies/`:
+labelled confidential material stays private, and phrases typical of the domain force the
+private route whatever the label. The patterns are a starting point, not a classifier.
+
+`python -m ccg.audit audit.jsonl` summarises requests per route, characters sent out,
+fallbacks and their reasons.
+
 `gateway.yaml` sets the two upstreams and the policy. The `private` upstream must be a
 model server you control (vLLM, Ollama); the shipped Groq URL is a stand-in for testing
 and gives no confidentiality.

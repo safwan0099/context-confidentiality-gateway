@@ -28,7 +28,7 @@ from ..tokenizer import Tokenizer
 from ..verifier import verify
 from . import anthropic
 from .masking import mask_request, texts, unmask_message, unmask_stream
-from .policy import decide
+from .policy import decide, load_policy
 
 RESTATE = ("Restate the user's final request as one generic instruction. Leave out every name, number, quotation "
            "and detail taken from their documents. Reply with the instruction only.")
@@ -50,7 +50,7 @@ class UpstreamError(Exception):
 class Gateway:
     def __init__(self, cfg: dict, transport: httpx.AsyncBaseTransport | None = None):
         self.cfg = cfg
-        self.policy = cfg.get("policy", {})
+        self.policy = load_policy(cfg.get("policy", {}))
         self.use_ner = cfg.get("use_ner", True)
         self.client = httpx.AsyncClient(transport=transport, timeout=cfg.get("timeout", 300))
         self.sessions: dict[str, tuple[Tokenizer, float]] = {}

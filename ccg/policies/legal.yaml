@@ -1,0 +1,7 @@
+# Contract and legal work. The benchmark found the private model within 5% of frontier quality on
+# contract review, and tokenised contracts still leaked party names, so labelled legal material stays private.
+labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
+escalate:
+  - {pattern: 'privileged\s*(and|&)\s*confidential|attorney[- ]client|legal(ly)? privilege[d]?|without prejudice', route: private}
+  - {pattern: 'non-disclosure agreement|confidentiality agreement|governing law|indemnif(y|ies|ication)', route: private}
+  - {pattern: 'term sheet|share purchase agreement|letter of intent|due diligence', route: private}
