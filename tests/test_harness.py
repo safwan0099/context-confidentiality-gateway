@@ -153,7 +153,7 @@ def test_chooser_takes_the_fastest_safe_path_that_keeps_quality():
 
     rows = [row("frontier_full", 1.0, 1, True), row("local_only", 0.95, 3, False),
             row("plan_out", 0.95, 9, False) | {"attacker": {"name": False}},
-            row("frontier_full", 1.0, 1, True, "hard"), row("local_only", 0.4, 3, False, "hard")]
+            row("frontier_full", 1.0, 1, True, "hard", "t2"), row("local_only", 0.4, 3, False, "hard", "t2")]
     calc, hard = choose(rows)
     assert calc["pick"]["path"] == "local_only" and calc["meets_quality"]
     assert hard["pick"]["path"] == "local_only" and not hard["meets_quality"]
@@ -169,3 +169,5 @@ def test_chooser_takes_the_fastest_safe_path_that_keeps_quality():
     refused = [row("frontier_full", 1.0, 1, True), row("tokenise_only", 1.0, 1, False),
                row("tokenise_only", 0.0, 0, False, task="t2", error="budget") | {"outbound_chars": 0}]
     assert choose(refused)[0]["pick"] is None  # the one sent request was never checked by the attacker
+    with pytest.raises(ValueError, match="appears twice"):
+        choose(uneven + uneven)

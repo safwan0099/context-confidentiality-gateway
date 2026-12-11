@@ -28,7 +28,11 @@ def _leaked(row: dict) -> bool | None:
 
 def choose(rows: list[dict], min_quality: float = 0.9, max_leak: float = 0.0) -> list[dict]:
     cells = defaultdict(list)
+    seen = set()
     for r in rows:
+        if (r["path"], r["task"]) in seen:  # two runs of one task would make the choice depend on their order
+            raise ValueError(f"task {r['task']} appears twice for path {r['path']}; pass one run per path")
+        seen.add((r["path"], r["task"]))
         cells[r["kind"], r["path"]].append(r)
     out = []
     for kind in sorted({k for k, _ in cells}):
