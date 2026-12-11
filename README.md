@@ -29,7 +29,9 @@ proxy, with streaming and tool calls on both.
 - Every outbound payload passes the egress verifier (`ccg/verifier.py`). A failure, or an
   external error, falls back to `private`.
 - `x-ccg-session` keeps one token map across the turns of a conversation. Maps live in
-  memory only and expire.
+  memory only and expire. A session belongs to the gateway token that opened it:
+  `auth_token_env` may hold several comma-separated tokens, one per caller, and callers
+  that share a token (or run without one) can reach each other's sessions by reusing an ID.
 - `audit.jsonl` records the decision, route, verifier result and a hash of the outbound
   payload. It never stores prompt text.
 - Responses carry `x-ccg-route` and `x-ccg-request-id`.

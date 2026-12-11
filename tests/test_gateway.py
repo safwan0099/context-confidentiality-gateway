@@ -396,3 +396,18 @@ async def test_auto_label_keeps_images_private_even_with_a_pass_default(gw):
                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
     r = await c.post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]})
     assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+
+
+async def test_sessions_are_separate_for_each_gateway_token(gw, monkeypatch):
+    monkeypatch.setenv("CCG_TEST_TOKEN", "alice-token, bob-token")
+    up = Upstreams()
+    c = gw(up, auth_token_env="CCG_TEST_TOKEN")
+    h = {"x-ccg-label": "internal", "x-ccg-session": "s1"}
+    await c.post("/v1/chat/completions", json=ask("Mail jane.roe@acme-internal.example"),
+                 headers={**h, "authorization": "Bearer alice-token"})
+    await c.post("/v1/chat/completions", json=ask("Mail bob@acme-internal.example"),
+                 headers={**h, "authorization": "Bearer bob-token"})
+    # bob's first value gets EMAIL_1 again, so his session cannot restore alice's
+    assert [b["messages"][0]["content"] for b in up.seen["external"]] == ["Mail [[EMAIL_1]]", "Mail [[EMAIL_1]]"]
+    r = await c.post("/v1/chat/completions", json=ask("hi"), headers={"authorization": "Bearer mallory"})
+    assert r.status_code == 401

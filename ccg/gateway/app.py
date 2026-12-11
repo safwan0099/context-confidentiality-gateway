@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import time
@@ -261,18 +262,21 @@ def create_app(cfg: dict, transport: httpx.AsyncBaseTransport | None = None) -> 
     gw = Gateway(cfg, transport)
     app = FastAPI(title="Context Confidentiality Gateway")
     app.state.gateway = gw
-    token = os.environ.get(cfg.get("auth_token_env", ""), "") if cfg.get("auth_token_env") else ""
-    if cfg.get("auth_token_env") and not token:
+    # several comma-separated tokens give each caller its own identity, and so its own sessions
+    raw_tokens = os.environ.get(cfg.get("auth_token_env", ""), "") if cfg.get("auth_token_env") else ""
+    tokens = {t.strip() for t in raw_tokens.split(",") if t.strip()}
+    if cfg.get("auth_token_env") and not tokens:
         raise RuntimeError(f"auth_token_env is set but ${cfg['auth_token_env']} is empty; refusing to start open")
 
     def context(request: Request, body: dict):
-        if token:
-            given = request.headers.get("x-api-key") or request.headers.get("authorization", "").removeprefix("Bearer ")
-            if given != token:
-                return None
+        given = request.headers.get("x-api-key") or request.headers.get("authorization", "").removeprefix("Bearer ")
+        if tokens and not any(hmac.compare_digest(given.encode(), t.encode()) for t in tokens):
+            return None
         meta = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
         label = request.headers.get("x-ccg-label") or meta.get("ccg_label")
         session = request.headers.get("x-ccg-session") or meta.get("ccg_session")
+        if session and tokens:  # a session belongs to the token that opened it
+            session = hashlib.sha256(given.encode()).hexdigest()[:12] + ":" + session
         return (label.lower() if label else None), session
 
     def headers(record: dict) -> dict:
