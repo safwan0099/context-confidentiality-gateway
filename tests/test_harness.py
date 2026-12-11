@@ -142,3 +142,19 @@ def test_budget_refusal_is_not_recorded_as_egress(tmp_path, monkeypatch):
     with pytest.raises(llm.BudgetExhausted):
         m.chat([{"role": "user", "content": "secret contract text"}], outbound=outbound)
     assert outbound == [] and llm.METER.sent == []
+
+
+def test_chooser_takes_the_fastest_safe_path_that_keeps_quality():
+    from ccg.choose import choose
+
+    def row(path, score, seconds, leaked, kind="calc"):
+        return {"kind": kind, "path": path, "error": None, "score": score, "seconds": seconds,
+                "outbound_chars": 10 if path != "local_only" else 0, "exact": {"name": leaked}}
+
+    rows = [row("frontier_full", 1.0, 1, True), row("local_only", 0.95, 3, False),
+            row("plan_out", 0.95, 9, False) | {"attacker": {"name": False}},
+            row("frontier_full", 1.0, 1, True, "hard"), row("local_only", 0.4, 3, False, "hard")]
+    calc, hard = choose(rows)
+    assert calc["pick"]["path"] == "local_only" and calc["meets_quality"]
+    assert hard["pick"]["path"] == "local_only" and not hard["meets_quality"]
+    assert choose(rows, max_leak=1.0)[1]["pick"]["path"] == "frontier_full"

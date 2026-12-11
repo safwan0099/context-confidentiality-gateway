@@ -9,7 +9,8 @@ from pathlib import Path
 from .run import load, summarise
 
 LABEL = {"frontier_full": "Frontier, full context", "local_only": "Local model only",
-         "tokenise_only": "Tokenise, then frontier", "plan_out": "Plan-out delegation"}
+         "tokenise_only": "Tokenise, then frontier", "plan_out": "Plan-out delegation",
+         "papillon": "PAPILLON, unoptimised"}
 
 
 def pct(x) -> str:

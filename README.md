@@ -175,6 +175,22 @@ models). Project code names and constants in code are still not detected, so cod
 proprietary logic belongs on the private route, which the `code` preset enforces by phrase. Its `bug_fix` grader runs model-written code, in a
 Docker container with no network or mounted files, so it needs Docker.
 
+### Route chooser
+
+`python -m ccg.choose runs/frontier_full runs/local_only ...` reads the measured rows and, per task
+kind, picks the fastest path whose measured leak rate is within `--max-leak` (default 0) and whose
+quality reaches `--min-quality` (default 0.9) of the frontier's. When no safe path reaches the
+quality target it takes the best safe one and says so. It only knows the task kinds that were
+benchmarked, and a 0% leak rate on about 26 tasks per kind still allows a true rate up to the
+upper bound it prints.
+
+### PAPILLON comparison
+
+The `papillon` path runs the pipeline of [PAPILLON](https://github.com/siyan-sylvia-li/PAPILLON)
+(Li et al., MIT licence): the local model writes a privacy-preserving prompt, the external model
+answers it, and the local model completes the task. Its prompt optimisation step is not run, so
+the numbers are for the unoptimised pipeline and understate the published method.
+
 ### Data
 
 Contracts come from [CUAD v1](https://www.atticusprojectai.org/cuad) (The Atticus
