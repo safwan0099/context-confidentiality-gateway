@@ -219,6 +219,8 @@ class Gateway:
         if last is None:
             return await private("no_user_task")
         task = "\n".join(texts({"messages": [messages[last]]}))
+        if not task.strip():  # for example an image with no words: nothing to plan from
+            return await private("no_user_task")
         # the user turn may carry its own material, however short: the private model separates the
         # instruction from it, and the verifier then treats the original turn as private context
         context = "\n\n".join(texts({"messages": messages[:last] + messages[last + 1:]})) + "\n\n" + task
