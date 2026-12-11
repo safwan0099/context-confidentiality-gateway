@@ -515,3 +515,5 @@ def test_code_tasks_grade_reference_answers_and_reject_wrong_ones():
             assert grade(t, f"{g:,}") == 1.0 and grade(t, str(g + 1)) == 0.0
         else:
             assert grade(t, f"`{g}`") == 1.0 and grade(t, "connect") == 0.0
+            if t["kind"] != "config_extract":
+                assert grade(t, f"{g} or connect") == 0.0

@@ -61,7 +61,7 @@ def grade(task: dict, answer: str) -> float:
         return sum(checks) / len(checks)
     ids = re.findall(r"[A-Za-z_]\w*", answer)
     if kind in ("bug_find", "security_find"):
-        return float(len(ids) <= 3 and gold in ids)
+        return float(set(ids) == {gold})  # naming a second function is not an answer
     if kind == "call_graph":
         return _f1(sorted(set(ids)), gold) if gold else float(not ids or a in ("none", "no function"))
     if kind == "config_extract":
