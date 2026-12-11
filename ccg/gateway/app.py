@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib.util
 import hmac
 import json
 import os
@@ -53,6 +54,8 @@ class Gateway:
         self.cfg = cfg
         self.policy = load_policy(cfg.get("policy", {}))
         self.use_ner = cfg.get("use_ner", True)
+        if self.use_ner == "gliner" and importlib.util.find_spec("gliner") is None:
+            raise RuntimeError('use_ner is "gliner" but GLiNER is not installed: pip install ".[gliner]"')
         self.client = httpx.AsyncClient(transport=transport, timeout=cfg.get("timeout", 300))
         self.sessions: dict[str, tuple[Tokenizer, float]] = {}
         self.session_ttl = cfg.get("session_ttl_seconds", 3600)

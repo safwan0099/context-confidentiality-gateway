@@ -481,3 +481,11 @@ def test_gliner_windows_stay_under_the_model_limit_and_leave_no_gap(monkeypatch)
     tokenizer._gliner_spans(text)
     assert all(len(tokenizer.re.findall(r"\w+|\S", p)) <= 384 for p in seen)
     assert all(f"a{i}," in "".join(seen) for i in range(2000))
+
+
+def test_gliner_without_the_package_refuses_to_start(monkeypatch):
+    import importlib.util
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "gliner" else real(name, *a))
+    with pytest.raises(RuntimeError):
+        create_app({**CFG, "use_ner": "gliner"})

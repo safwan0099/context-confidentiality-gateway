@@ -58,8 +58,8 @@ GLINER_LABELS = {"person": "PERSON", "company": "ORG", "organization": "ORG", "p
 def _gliner():
     try:
         from gliner import GLiNER
-    except ImportError:
-        return None
+    except ImportError as e:  # chosen explicitly, so never fall back to masking no names
+        raise RuntimeError('use_ner is "gliner" but GLiNER is not installed: pip install ".[gliner]"') from e
     return GLiNER.from_pretrained(os.environ.get("CCG_GLINER_MODEL", "urchade/gliner_medium-v2.1"))
 
 
