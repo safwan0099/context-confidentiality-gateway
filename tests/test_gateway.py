@@ -427,3 +427,12 @@ async def test_sessions_are_separate_for_each_gateway_token(gw, monkeypatch):
     assert [b["messages"][0]["content"] for b in up.seen["external"]] == ["Mail [[EMAIL_1]]", "Mail [[EMAIL_1]]"]
     r = await c.post("/v1/chat/completions", json=ask("hi"), headers={"authorization": "Bearer mallory"})
     assert r.status_code == 401
+
+
+async def test_audit_session_prefix_is_not_a_plain_hash_of_the_token(gw, monkeypatch):
+    import hashlib
+    monkeypatch.setenv("CCG_TEST_TOKEN", "alice-token")
+    c = gw(Upstreams(), auth_token_env="CCG_TEST_TOKEN")
+    await c.post("/v1/chat/completions", json=ask("hi"), headers={"authorization": "Bearer alice-token", "x-ccg-session": "s1"})
+    session = c.audit()[-1]["session"]
+    assert session.endswith(":s1") and not session.startswith(hashlib.sha256(b"alice-token").hexdigest()[:12])

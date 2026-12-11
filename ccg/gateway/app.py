@@ -264,6 +264,7 @@ def create_app(cfg: dict, transport: httpx.AsyncBaseTransport | None = None) -> 
     # several comma-separated tokens give each caller its own identity, and so its own sessions
     raw_tokens = os.environ.get(cfg.get("auth_token_env", ""), "") if cfg.get("auth_token_env") else ""
     tokens = {t.strip() for t in raw_tokens.split(",") if t.strip()}
+    session_key = os.urandom(16)  # keyed per process, so the audit log holds nothing to test token guesses against
     if cfg.get("auth_token_env") and not tokens:
         raise RuntimeError(f"auth_token_env is set but ${cfg['auth_token_env']} is empty; refusing to start open")
 
@@ -275,7 +276,7 @@ def create_app(cfg: dict, transport: httpx.AsyncBaseTransport | None = None) -> 
         label = request.headers.get("x-ccg-label") or meta.get("ccg_label")
         session = request.headers.get("x-ccg-session") or meta.get("ccg_session")
         if session and tokens:  # a session belongs to the token that opened it
-            session = hashlib.sha256(given.encode()).hexdigest()[:12] + ":" + session
+            session = hmac.new(session_key, given.encode(), "sha256").hexdigest()[:12] + ":" + session
         return (label.lower() if label else None), session
 
     def headers(record: dict) -> dict:
