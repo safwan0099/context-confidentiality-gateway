@@ -82,6 +82,12 @@ class Gateway:
         up = self.cfg["upstreams"][which]
         body = {k: v for k, v in body.items() if k not in ("metadata", "user")}
         body.update(model=up["model"], stream=stream, **up.get("extra", {}))
+        if up.get("legacy_params"):  # servers such as Ollama read max_tokens only and ignore tool_choice
+            if "max_completion_tokens" in body:
+                body.setdefault("max_tokens", body.pop("max_completion_tokens"))
+            if body.get("tool_choice") == "none":
+                body.pop("tools", None)
+                body.pop("tool_choice")
         key = os.environ.get(up.get("api_key_env") or "", "")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         url = up["base_url"].rstrip("/") + "/chat/completions"

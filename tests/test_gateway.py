@@ -302,3 +302,13 @@ async def test_auto_label_failure_or_long_request_stays_private(gw):
     assert (await c.post("/v1/chat/completions", json=ask("short"))).headers["x-ccg-route"] == "private"
     assert (await c.post("/v1/chat/completions", json=ask("x " * 100))).headers["x-ccg-route"] == "private"
     assert not up.seen["external"]
+
+
+async def test_legacy_params_upstream_gets_max_tokens_and_no_disabled_tools(gw):
+    up = Upstreams()
+    cfg = {**CFG["upstreams"], "private": {**CFG["upstreams"]["private"], "legacy_params": True}}
+    tools = [{"type": "function", "function": {"name": "f", "description": "d", "parameters": {"type": "object"}}}]
+    await gw(up, upstreams=cfg).post("/v1/chat/completions", json=ask(
+        "hello", max_completion_tokens=7, tools=tools, tool_choice="none"))
+    sent = up.seen["private"][-1]
+    assert sent["max_tokens"] == 7 and "max_completion_tokens" not in sent and "tools" not in sent

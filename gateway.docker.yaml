@@ -3,7 +3,9 @@ upstreams:
   # outside the trust boundary: any OpenAI-compatible provider
   external: {base_url: "https://api.openai.com/v1", api_key_env: EXTERNAL_API_KEY, model: gpt-6.2-sol}
   # inside the trust boundary: never leaves the compose network
-  private: {base_url: "http://ollama:11434/v1", model: "gpt-oss:20b"}
+  # legacy_params: send max_completion_tokens as max_tokens and drop tools when tool_choice is "none",
+  # because Ollama ignores both. It cannot force a tool call, so tool_choice "required" is best-effort.
+  private: {base_url: "http://ollama:11434/v1", model: "gpt-oss:20b", legacy_params: true}
 policy:
   default_route: private
   secrets_route: private
