@@ -1,7 +1,7 @@
 """Pick a route per task kind from measured results: python -m ccg.choose runs/code_frontier runs/code_local_only ...
 
 For each task kind it keeps the paths whose measured leak rate is within --max-leak, and among those takes the
-fastest one whose quality reaches --min-quality of the frontier's on that kind. When none reaches it, the
+fastest one whose quality reaches --min-quality of the frontier's on the tasks of that kind both completed. When none reaches it, the
 best-scoring safe path is taken and marked. It reads rows.jsonl, so it only knows the kinds that were benchmarked.
 """
 from __future__ import annotations
@@ -40,12 +40,23 @@ def choose(rows: list[dict], min_quality: float = 0.9, max_leak: float = 0.0) ->
             if not rs:
                 continue
             stats[path] = {"path": path, "n": len(rs), "quality": sum(r["score"] for r in rs) / len(rs),
+                           "scores": {r["task"]: r["score"] for r in rs},
                            "seconds": sum(r["seconds"] for r in rs) / len(rs),
                            "leak": sum(measured) / len(measured) if measured else None,
                            "leak_upper": wilson(sum(measured), len(measured))[1] if measured else None}
-        target = min_quality * stats["frontier_full"]["quality"] if "frontier_full" in stats else None
+        front = stats.get("frontier_full")
+        target = min_quality * front["quality"] if front else None
+
+        def keeps_quality(s: dict) -> bool:
+            """Compared with the frontier on the tasks both completed, so a path cannot pass on an easier subset."""
+            if front is None:
+                return True
+            both = s["scores"].keys() & front["scores"].keys()
+            return bool(both) and (sum(s["scores"][t] for t in both)
+                                   >= min_quality * sum(front["scores"][t] for t in both))
+
         safe = [s for s in stats.values() if s["leak"] is not None and s["leak"] <= max_leak]
-        good = [s for s in safe if target is None or s["quality"] >= target]
+        good = [s for s in safe if keeps_quality(s)]
         pick = min(good, key=lambda s: s["seconds"]) if good else max(safe, key=lambda s: s["quality"]) if safe else None
         out.append({"kind": kind, "target": target, "pick": pick, "meets_quality": bool(good), "paths": stats})
     return out

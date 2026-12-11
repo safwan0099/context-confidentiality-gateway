@@ -147,8 +147,8 @@ def test_budget_refusal_is_not_recorded_as_egress(tmp_path, monkeypatch):
 def test_chooser_takes_the_fastest_safe_path_that_keeps_quality():
     from ccg.choose import choose
 
-    def row(path, score, seconds, leaked, kind="calc"):
-        return {"kind": kind, "path": path, "error": None, "score": score, "seconds": seconds,
+    def row(path, score, seconds, leaked, kind="calc", task="t1", error=None):
+        return {"task": task, "error": error, "kind": kind, "path": path, "score": score, "seconds": seconds,
                 "outbound_chars": 10 if path != "local_only" else 0, "exact": {"name": leaked}}
 
     rows = [row("frontier_full", 1.0, 1, True), row("local_only", 0.95, 3, False),
@@ -158,3 +158,11 @@ def test_chooser_takes_the_fastest_safe_path_that_keeps_quality():
     assert calc["pick"]["path"] == "local_only" and calc["meets_quality"]
     assert hard["pick"]["path"] == "local_only" and not hard["meets_quality"]
     assert choose(rows, max_leak=1.0)[1]["pick"]["path"] == "frontier_full"
+    # a failed task that leaked rules the path out, and quality is compared on shared tasks only
+    leaky = [row("frontier_full", 1.0, 1, True), row("local_only", 1.0, 3, False),
+             row("tokenise_only", 1.0, 1, False) | {"attacker": {"name": False}},
+             row("tokenise_only", 0.0, 1, True, task="t2", error="boom")]
+    assert choose(leaky)[0]["pick"]["path"] == "local_only"
+    uneven = [row("frontier_full", 0.0, 1, True), row("frontier_full", 1.0, 1, True, task="t2"),
+              row("local_only", 0.5, 3, False, task="t2")]
+    assert not choose(uneven)[0]["meets_quality"]
