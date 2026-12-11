@@ -22,7 +22,8 @@ def _leaked(row: dict) -> bool | None:
         return True
     if "attacker" in row:
         return any(row["attacker"].values())
-    return False if not row["outbound_chars"] else None
+    # nothing sent and an answer given is a clean task; a task that failed before sending measured nothing
+    return False if not row["outbound_chars"] and not row["error"] else None
 
 
 def choose(rows: list[dict], min_quality: float = 0.9, max_leak: float = 0.0) -> list[dict]:
