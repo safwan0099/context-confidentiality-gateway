@@ -70,7 +70,8 @@ def grade(task: dict, answer: str) -> float:
         found = re.findall(r"-?\d[\d,]*(?:\.\d+)?", answer)
         return float(bool(found) and abs(float(found[-1].replace(",", "")) - gold) < 0.006)
     if kind == "cross_file":
-        return float(norm(gold["answer"]) in a and norm(gold["other"]) not in a)
+        want, other = (norm(gold[k]).removeprefix("project ") for k in ("answer", "other"))
+        return float(want in a and other not in a)  # the name counts with or without the word "Project"
     if kind == "bug_fix":
         return float(_passes(gold, answer))
     raise ValueError(kind)

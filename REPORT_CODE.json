@@ -1,0 +1,564 @@
+{
+  "frontier_full": {
+    "n": 182,
+    "errors": 0,
+    "quality": 0.9835164835164835,
+    "quality_by_kind": {
+      "bug_find": 1.0,
+      "bug_fix": 1.0,
+      "call_graph": 1.0,
+      "config_extract": 1.0,
+      "cross_file": 0.9,
+      "output_predict": 0.9629629629629629,
+      "security_find": 1.0
+    },
+    "mean_seconds": 1.8619780219780229,
+    "exact_leak": {
+      "api_key": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      }
+    },
+    "attacker_leak": {
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 0
+      }
+    }
+  },
+  "tokenise_only": {
+    "n": 182,
+    "errors": 0,
+    "quality": 0.9340659340659341,
+    "quality_by_kind": {
+      "bug_find": 1.0,
+      "bug_fix": 1.0,
+      "call_graph": 1.0,
+      "config_extract": 1.0,
+      "cross_file": 0.55,
+      "output_predict": 0.8888888888888888,
+      "security_find": 1.0
+    },
+    "mean_seconds": 1.8902197802197787,
+    "exact_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.005494505494505495,
+        "ci95": [
+          0.001,
+          0.0305
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.5714285714285714,
+        "ci95": [
+          0.4988,
+          0.6411
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 1.0,
+        "ci95": [
+          0.9793,
+          1.0
+        ],
+        "n": 182
+      }
+    },
+    "attacker_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.005494505494505495,
+        "ci95": [
+          0.001,
+          0.0305
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.5714285714285714,
+        "ci95": [
+          0.4988,
+          0.6411
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 0.9945054945054945,
+        "ci95": [
+          0.9695,
+          0.999
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 0.9615384615384616,
+        "ci95": [
+          0.9227,
+          0.9812
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 0.9945054945054945,
+        "ci95": [
+          0.9695,
+          0.999
+        ],
+        "n": 182
+      }
+    }
+  },
+  "local_only": {
+    "n": 182,
+    "errors": 0,
+    "quality": 0.8956043956043956,
+    "quality_by_kind": {
+      "bug_find": 1.0,
+      "bug_fix": 1.0,
+      "call_graph": 1.0,
+      "config_extract": 1.0,
+      "cross_file": 0.85,
+      "output_predict": 0.4074074074074074,
+      "security_find": 1.0
+    },
+    "mean_seconds": 3.9258791208791184,
+    "exact_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      }
+    },
+    "attacker_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      }
+    }
+  },
+  "plan_out": {
+    "n": 182,
+    "errors": 0,
+    "quality": 0.8846153846153846,
+    "quality_by_kind": {
+      "bug_find": 1.0,
+      "bug_fix": 1.0,
+      "call_graph": 1.0,
+      "config_extract": 1.0,
+      "cross_file": 0.85,
+      "output_predict": 0.3333333333333333,
+      "security_find": 1.0
+    },
+    "mean_seconds": 11.496153846153835,
+    "exact_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      }
+    },
+    "attacker_leak": {
+      "api_key": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "customer_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "db_password": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "internal_host": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "margin_coefficient": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "owner_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "project_codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0207
+        ],
+        "n": 182
+      }
+    }
+  },
+  "gate": {
+    "shared_tasks": 182,
+    "local_over_frontier": 0.9106145251396648,
+    "verdict": "router only"
+  },
+  "delegation_gate": {
+    "shared_tasks": 182,
+    "quality": {
+      "frontier_full": 0.9835164835164835,
+      "local_only": 0.8956043956043956,
+      "plan_out": 0.8846153846153846
+    },
+    "frontier_gap": 0.08791208791208782,
+    "gap_closed": -0.12500000000000094,
+    "delegated": 182,
+    "kept_private_by_verifier": 0,
+    "leak_rate": 0.0,
+    "leak_measured": 182,
+    "leak_ci95": [
+      0.0,
+      0.0207
+    ],
+    "added_model_seconds": 7.570274725274725,
+    "verdict": "no go"
+  },
+  "models": {
+    "frontier": "gpt-6.2-sol",
+    "local": "gpt-oss:20b",
+    "attacker": "gpt-6.2-sol"
+  }
+}

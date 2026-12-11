@@ -505,6 +505,7 @@ def test_code_tasks_grade_reference_answers_and_reject_wrong_ones():
             assert grade(t, "```python\n" + fixed + "\n```") == 1.0 and grade(t, buggy) == 0.0
         elif t["kind"] == "cross_file":
             assert grade(t, g["answer"]) == 1.0 and grade(t, g["other"]) == 0.0
+            assert grade(t, g["answer"].removeprefix("Project ")) == 1.0
         elif t["kind"] == "call_graph":
             assert grade(t, "\n".join(g)) == 1.0 and grade(t, "connect") == 0.0
         elif t["kind"] == "output_predict":
