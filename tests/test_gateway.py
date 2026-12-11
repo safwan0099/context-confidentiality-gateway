@@ -387,3 +387,12 @@ async def test_auto_label_still_runs_when_the_default_route_is_block(gw):
     c = gw(up, auto_label={"enabled": True}, policy={"default_route": "block"})
     r = await c.post("/v1/chat/completions", json=ask("hello"))
     assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
+
+
+async def test_auto_label_keeps_images_private_even_with_a_pass_default(gw):
+    up = Upstreams(private=labeller("internal"))
+    c = gw(up, auto_label={"enabled": True}, policy={"default_route": "pass"})
+    content = [{"type": "text", "text": "What is in this picture?"},
+               {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+    r = await c.post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]

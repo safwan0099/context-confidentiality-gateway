@@ -140,6 +140,8 @@ class Gateway:
         if labelling and not media and decide(all_text, None, {**self.policy, "default_route": "pass"}).route != "block":
             label = auto = await self.classify(all_text)
         decision = decide(all_text, label, self.policy)
+        if media:
+            decision.at_least("private", "auto_label:media")
         if auto:
             decision.reasons.append("auto_label")
         record = {"id": uuid.uuid4().hex, "ts": round(time.time(), 3), "endpoint": endpoint, "session": session,
