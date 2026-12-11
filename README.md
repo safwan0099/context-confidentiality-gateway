@@ -103,7 +103,8 @@ excluded from the scores.
 
 ### Known limits
 
-- The model roles are free-tier stand-ins; `summary.json` records which models were used.
+- Results are in `REPORT.md`: one frontier model, one local model, 140 of the 300 tasks, a single run.
+  `summary.json` records which models were used.
 - The attacker model is only as strong as the model configured for it, so attacker
   inference is a lower bound on what a provider could recover.
 - Tokenisation detection is regex plus Presidio NER, on purpose: it is the ordinary
