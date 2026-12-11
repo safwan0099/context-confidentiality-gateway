@@ -1,0 +1,16 @@
+# Gateway configuration for docker compose: the private model runs in the ollama container.
+upstreams:
+  # outside the trust boundary: any OpenAI-compatible provider
+  external: {base_url: "https://api.openai.com/v1", api_key_env: EXTERNAL_API_KEY, model: gpt-6.2-sol}
+  # inside the trust boundary: never leaves the compose network
+  private: {base_url: "http://ollama:11434/v1", model: "gpt-oss:20b"}
+policy:
+  default_route: private
+  secrets_route: private
+  labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
+  block_patterns: []
+delegate: {max_task_chars: 1500}
+use_ner: true
+session_ttl_seconds: 3600
+audit_log: /audit/audit.jsonl
+auth_token_env: CCG_TOKEN

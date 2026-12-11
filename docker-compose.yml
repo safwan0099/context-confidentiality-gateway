@@ -1,0 +1,28 @@
+# Gateway plus a private model. Start with:
+#   CCG_TOKEN=choose-a-token EXTERNAL_API_KEY=... docker compose up
+# With an NVIDIA GPU and the NVIDIA container toolkit, add: -f docker-compose.gpu.yml
+services:
+  ollama:
+    image: ollama/ollama
+    volumes: [ollama:/root/.ollama]
+    environment: {OLLAMA_CONTEXT_LENGTH: "16384"}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 20
+  model:  # downloads the private model once (13 GB), then exits
+    image: ollama/ollama
+    depends_on: {ollama: {condition: service_healthy}}
+    environment: {OLLAMA_HOST: "http://ollama:11434"}
+    entrypoint: ["ollama", "pull", "gpt-oss:20b"]
+  gateway:
+    build: .
+    depends_on: {model: {condition: service_completed_successfully}}
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      CCG_TOKEN: ${CCG_TOKEN:?set CCG_TOKEN to the bearer token clients must send}
+      EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
+    volumes:
+      - ./gateway.docker.yaml:/app/gateway.yaml:ro
+      - audit:/audit
+volumes: {ollama: {}, audit: {}}

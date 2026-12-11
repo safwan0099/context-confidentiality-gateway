@@ -41,6 +41,22 @@ curl localhost:8080/v1/chat/completions -H 'content-type: application/json' \
   -H 'x-ccg-label: internal' -d '{"model":"ccg","messages":[{"role":"user","content":"..."}]}'
 ```
 
+### Docker Compose
+
+Runs the gateway with a private model (`gpt-oss:20b` on Ollama) that stays inside the
+compose network. The first start downloads the 13 GB model.
+
+```bash
+CCG_TOKEN=choose-a-token EXTERNAL_API_KEY=... docker compose up
+# with an NVIDIA GPU and the NVIDIA container toolkit:
+CCG_TOKEN=... EXTERNAL_API_KEY=... docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+curl localhost:8080/v1/chat/completions -H "authorization: Bearer $CCG_TOKEN" \
+  -H 'content-type: application/json' -d '{"model":"ccg","messages":[{"role":"user","content":"..."}]}'
+```
+
+The external provider and policy are set in `gateway.docker.yaml`. Without a GPU the
+private model runs on CPU and is slow.
+
 Any OpenAI or Anthropic SDK works by pointing its base URL at the gateway.
 `gateway.yaml` sets the two upstreams and the policy. The `private` upstream must be a
 model server you control (vLLM, Ollama); the shipped Groq URL is a stand-in for testing
