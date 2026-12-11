@@ -488,10 +488,10 @@ def test_code_detectors_mask_hosts_and_assigned_credentials_but_not_code():
     tok = Tokenizer(use_ner=False)
     src = ('DB_HOST = "pricing-db-68.eu.acme.internal"\nDB_PASSWORD = "s%hBXjFcRXL4uTML"\nurl = "http://wiki.corp/x"\n'
            'peer = 10.20.30.40\nstate = threading.local()\nself.local = other.internal.value\nversion = "1.10.2.3.4"\n'
-           'password = get_password()\nsite = "www.local.com"\nTOKEN_TYPE = "Bearer"\nfetch(u, {credentials: "include"})\npwd = "hunter2"\nAPI_KEY_PROD = "zq81mmx0"\n'
+           'password = get_password()\nsite = "www.local.com"\nTOKEN_TYPE = "Bearer"\nfetch(u, {credentials: "include"})\npwd = "hunter2"\ncredential = "k9vv2pqa"\nAPI_KEY_PROD = "zq81mmx0"\n'
            'token_url = "https://auth.example.com/oauth/token"\n')
     masked = tok.mask(src)
-    for secret in ("pricing-db-68", "s%hBXjFcRXL4uTML", "wiki.corp", "10.20.30.40", "hunter2", "zq81mmx0"):
+    for secret in ("pricing-db-68", "s%hBXjFcRXL4uTML", "wiki.corp", "10.20.30.40", "hunter2", "zq81mmx0", "k9vv2pqa"):
         assert secret not in masked
     for kept in ("threading.local()", "self.local = other.internal.value", "1.10.2.3.4", "get_password()", "www.local.com", '"Bearer"', '"include"',
                  "auth.example.com/oauth/token"):

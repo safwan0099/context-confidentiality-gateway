@@ -34,12 +34,12 @@ PATTERNS = {
     "CODE": re.compile(r"\b(?=[A-Z0-9-]*(?:\d|[B-DF-HJ-NP-TV-Z]{4}))[A-Z0-9]{2,}(?:-[A-Z0-9]{2,})+\b"),
 }
 # a quoted literal assigned to a name holding a credential word, unless the name ends in a word that
-# describes the credential rather than holding it (TOKEN_TYPE = "Bearer", token_url = "..."). A
-# heuristic: it errs towards masking. Group 1 is the literal
+# describes the credential rather than holding it (TOKEN_TYPE = "Bearer", token_url = "..."). The
+# values of the fetch option `credentials` are not secrets either. A heuristic: it errs towards masking. Group 1 is the literal
 ASSIGNED_SECRET = re.compile(
-    r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)\w*"
+    r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|credential)\w*"
     r"(?<!type)(?<!url)(?<!uri)(?<!field)(?<!name)(?<!header)(?<!file)(?<!path)(?<!endpoint)(?<!prefix)(?<!param)"
-    r"(?<!label)(?<!length)(?<!policy)(?<!hint)[\"']?\s*[:=]\s*[\"']([^\"'\s]{6,})[\"']")
+    r"(?<!label)(?<!length)(?<!policy)(?<!hint)[\"']?\s*[:=]\s*[\"'](?!(?:include|same-origin)[\"'])([^\"'\s]{6,})[\"']")
 NER_TYPES = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "PHONE_NUMBER": "PHONE", "IBAN_CODE": "IBAN", "EMAIL_ADDRESS": "EMAIL"}
 
 
