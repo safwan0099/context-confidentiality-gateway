@@ -465,3 +465,19 @@ def test_gliner_spans_are_mapped_back_across_pieces(monkeypatch):
     text = "x " * 900 + "Zed Ltd signs."
     tok = tokenizer.Tokenizer(use_ner="gliner")
     assert tok.mask(text).endswith("[[ORG_1]] signs.") and tok.forward == {"Zed Ltd": "[[ORG_1]]"}
+
+
+def test_gliner_windows_stay_under_the_model_limit_and_leave_no_gap(monkeypatch):
+    from ccg import tokenizer
+    seen = []
+
+    class Fake:
+        def batch_predict_entities(self, pieces, labels, threshold):
+            seen.extend(pieces)
+            return [[] for _ in pieces]
+
+    monkeypatch.setattr(tokenizer, "_gliner", lambda: Fake())
+    text = " ".join(f"a{i}," for i in range(2000))  # dense: two units every few characters
+    tokenizer._gliner_spans(text)
+    assert all(len(tokenizer.re.findall(r"\w+|\S", p)) <= 384 for p in seen)
+    assert all(f"a{i}," in "".join(seen) for i in range(2000))

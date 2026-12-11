@@ -64,14 +64,16 @@ def _gliner():
 
 
 def _gliner_spans(text: str) -> list[tuple[int, int, str]]:
-    """GLiNER reads a few hundred words at a time, so the text goes through in overlapping pieces."""
-    model = _gliner()
-    if model is None:
+    """GLiNER reads at most 384 words and punctuation marks at a time and drops the rest, so the text
+    goes through in overlapping windows counted in those units."""
+    units = [m.start() for m in re.finditer(r"\w+(?:[-_]\w+)*|\S", text)]
+    if not units:
         return []
-    size, step = 1200, 1000
-    starts = list(range(0, max(1, len(text) - (size - step)), step))
-    found = model.batch_predict_entities([text[a:a + size] for a in starts], list(GLINER_LABELS), threshold=0.5)
-    return [(a + e["start"], a + e["end"], GLINER_LABELS[e["label"]]) for a, ents in zip(starts, found) for e in ents]
+    size, step = 300, 250
+    bounds = [(units[i], units[i + size] if i + size < len(units) else len(text))
+              for i in range(0, max(1, len(units) - (size - step)), step)]
+    found = _gliner().batch_predict_entities([text[a:b] for a, b in bounds], list(GLINER_LABELS), threshold=0.5)
+    return [(a + e["start"], a + e["end"], GLINER_LABELS[e["label"]]) for (a, _), ents in zip(bounds, found) for e in ents]
 
 
 @dataclass
