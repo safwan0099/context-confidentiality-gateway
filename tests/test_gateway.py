@@ -443,3 +443,11 @@ async def test_delegate_answers_privately_when_the_restatement_fails(gw):
                    else completion("private answer"))
     r = await gw(up).post("/v1/chat/completions", json=ask("What is the fee?"), headers={"x-ccg-label": "confidential"})
     assert r.status_code == 200 and r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+
+
+async def test_delegate_keeps_a_turn_without_text_private(gw):
+    up = Upstreams(private=restater("Describe the picture."))
+    content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+    r = await gw(up).post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]},
+                          headers={"x-ccg-label": "confidential"})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
