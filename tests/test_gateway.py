@@ -489,3 +489,25 @@ def test_gliner_without_the_package_refuses_to_start(monkeypatch):
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "gliner" else real(name, *a))
     with pytest.raises(RuntimeError):
         create_app({**CFG, "use_ner": "gliner"})
+
+
+def test_code_tasks_grade_reference_answers_and_reject_wrong_ones():
+    from ccg.build_code_dataset import build
+    from ccg.grade import grade
+    docs, tasks = build(6, seed=1)
+    text = {d["id"]: d["text"] for d in docs}
+    for t in tasks:
+        g = t["gold"]
+        if t["kind"] == "bug_fix":
+            clean = text[t["contracts"][0][:-1]]
+            fixed = clean[clean.index(f"def {g['function']}("):].split("\n\n\n")[0]
+            buggy = g["module"][g["module"].index(f"def {g['function']}("):].split("\n\n\n")[0]
+            assert grade(t, "```python\n" + fixed + "\n```") == 1.0 and grade(t, buggy) == 0.0
+        elif t["kind"] == "cross_file":
+            assert grade(t, g["answer"]) == 1.0 and grade(t, g["other"]) == 0.0
+        elif t["kind"] == "call_graph":
+            assert grade(t, "\n".join(g)) == 1.0 and grade(t, "connect") == 0.0
+        elif t["kind"] == "output_predict":
+            assert grade(t, f"{g:,}") == 1.0 and grade(t, str(g + 1)) == 0.0
+        else:
+            assert grade(t, f"`{g}`") == 1.0 and grade(t, "connect") == 0.0

@@ -13,7 +13,7 @@ import yaml
 from .grade import grade
 from .leak import attacker_leaks, exact_leaks
 from .llm import METER, Model
-from .paths import PATHS
+from .paths import PATHS, use_workflow
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -161,6 +161,7 @@ def main() -> None:
     ap.add_argument("--out", default="runs/latest")
     args = ap.parse_args()
     cfg = yaml.safe_load(Path(args.config).read_text())
+    use_workflow(cfg.get("workflow", "contracts"))
     frontier = Model(external=True, **cfg["frontier"])
     local = Model(external=False, **cfg["local"])
     attacker = Model(external=False, **cfg["attacker"]) if cfg.get("attacker") else None

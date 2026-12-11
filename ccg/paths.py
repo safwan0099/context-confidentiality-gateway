@@ -6,18 +6,31 @@ from .delegate import plan_messages, procedure_note
 from .tokenizer import Tokenizer
 from .verifier import verify
 
-SYSTEM = "You are a careful contract analyst. Answer exactly in the format requested."
+# per workflow: system prompt, heading of each document, and how the material is described to the planner
+WORKFLOWS = {
+    "contracts": ("You are a careful contract analyst. Answer exactly in the format requested.", "CONTRACT",
+                  lambda n: f"{n} commercial contract{'s' if n > 1 else ''}, each with its schedules"),
+    "code": ("You are a careful senior Python engineer. Answer exactly in the format requested.", "MODULE",
+             lambda n: f"{n} Python module{'s' if n > 1 else ''} of about 100 lines, with constants and short functions"),
+}
+_workflow = ["contracts"]
+
+
+def use_workflow(name: str) -> None:
+    WORKFLOWS[name]  # fail early on a typo
+    _workflow[0] = name
 
 
 def prompt(task: dict, contracts: dict) -> str:
+    label = WORKFLOWS[_workflow[0]][1]
     docs = "\n\n".join(
-        f"=== CONTRACT {i + 1} ===\n{contracts[cid]['text']}" for i, cid in enumerate(task["contracts"])
+        f"=== {label} {i + 1} ===\n{contracts[cid]['text']}" for i, cid in enumerate(task["contracts"])
     )
     return f"{docs}\n\n=== QUESTION ===\n{task['question']}"
 
 
 def _messages(user: str) -> list[dict]:
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": WORKFLOWS[_workflow[0]][0]}, {"role": "user", "content": user}]
 
 
 def frontier_full(task, contracts, frontier, local, **_):
@@ -52,8 +65,7 @@ def plan_out(task, contracts, frontier, local, use_ner=True, judge=None, **_):
     verdict = verify(question, docs, tok, judge=judge)
     if not verdict.ok:
         return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "private", "verifier": verdict.reasons}
-    n = len(task["contracts"])
-    shape = f"{n} commercial contract{'s' if n > 1 else ''}, each with its schedules"
+    shape = WORKFLOWS[_workflow[0]][2](len(task["contracts"]))
     plan = tok.unmask(frontier.chat(plan_messages(question, shape), outbound=outbound))
     answer = local.chat(_messages(prompt(task, contracts) + "\n\n=== PROCEDURE ===\n" + procedure_note(plan)))
     return answer, outbound, {"route": "delegate"}

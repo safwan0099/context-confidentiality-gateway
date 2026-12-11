@@ -1,7 +1,10 @@
 """Deterministic graders. Every score is in [0, 1]."""
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
 
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s.lower())).strip()
@@ -56,7 +59,33 @@ def grade(task: dict, answer: str) -> float:
             gold["instalment_amount"] in numbers(answer),
         ]
         return sum(checks) / len(checks)
+    ids = re.findall(r"[A-Za-z_]\w*", answer)
+    if kind in ("bug_find", "security_find"):
+        return float(len(ids) <= 3 and gold in ids)
+    if kind == "call_graph":
+        return _f1(sorted(set(ids)), gold) if gold else float(not ids or a in ("none", "no function"))
+    if kind == "config_extract":
+        return float(gold in answer.lower() and len(answer.split()) <= 3)
+    if kind == "output_predict":
+        found = re.findall(r"-?\d[\d,]*(?:\.\d+)?", answer)
+        return float(bool(found) and abs(float(found[-1].replace(",", "")) - gold) < 0.006)
+    if kind == "cross_file":
+        return float(norm(gold["answer"]) in a and norm(gold["other"]) not in a)
+    if kind == "bug_fix":
+        return float(_passes(gold, answer))
     raise ValueError(kind)
+
+
+def _passes(gold: dict, answer: str) -> bool:
+    """Runs the answer's function inside the module, in a separate process, against the reference outputs."""
+    code = re.sub(r"^```\w*\n|\n```\s*$", "", answer.strip())
+    script = (gold["module"] + "\n\n" + code + "\n\nimport json\nprint(json.dumps(["
+              + gold["function"] + "(*a) for a in json.loads(" + repr(json.dumps(gold["cases"])) + ")]))\n")
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, timeout=10)
+        return r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1]) == gold["expected"]
+    except (subprocess.TimeoutExpired, ValueError, IndexError):
+        return False
 
 
 # jurisdictions whose names contain another jurisdiction's name
