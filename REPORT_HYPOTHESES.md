@@ -161,7 +161,7 @@ Contract review, the same 70 held-out tasks. 67 completed; the spend cap stopped
 | Stand-ins, program-out, checked | 92.9% | 0% | 0% |
 
 - Of the 67 tasks, 41 were sent and 26 stayed local. In 25 of those 26 the local reader returned an empty
-  reply (four contracts, in single-document and summary tasks), so the text could not be checked and the path
+  reply (on nine contracts), so the text could not be checked and the path
   fails closed; in one a survivor could not be swapped. Of the 41 sent, 30 had a survivor swapped first.
 - A first version of the check ignored an empty reader reply and sent the text on the known-value check alone.
   It scored 93.1% with no leak on the same 67 tasks, sending 66. The table is the fail-closed version, rescored
