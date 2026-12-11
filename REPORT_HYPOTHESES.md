@@ -1,0 +1,79 @@
+# Follow-up: can masking be made to work?
+
+After delegation and PAPILLON both failed to beat the local model (see `REPORT.md` and `REPORT_CODE.md`), four
+ideas were tested. Same models as before: frontier and attacker `gpt-6.2-sol`, local `gpt-oss:20b`. One run each.
+
+| | Idea | Path name |
+|---|---|---|
+| H1 | Run the egress verifier on the prompt PAPILLON's local model writes; mask once, else stay local | `papillon_checked` |
+| H2 | The external model returns a program, which runs locally on the real values | `surrogate` |
+| H3 | Realistic stand-ins instead of `[[TYPE_N]]` placeholders, swapped back locally | `surrogate` |
+| H4 | A local model reads the material first and lists further confidential values (stand-ins path), or reads the outgoing prompt (PAPILLON) | `surrogate`, `papillon_gated` |
+
+H2, H3 and the local reader are combined in one path, so their separate contributions are not measured.
+
+## Stand-ins with program-out (H2 + H3 + H4)
+
+The local model and the detectors find the private values in the material. Each is replaced by a realistic
+stand-in of the same kind (a company name by another company name, `USD 875,000` by another round amount, a
+host by another host). The external model sees the whole document with stand-ins. It either answers directly, and
+the stand-ins in its answer are swapped back, or, when the task needs arithmetic or running code, it returns a
+Python program. That program runs in a container with no network, on the real values. If it fails, the local
+model answers.
+
+Code review, 100 tasks (94 of them are also in the earlier 182-task sample; the other rows are those 94):
+
+| Path | Quality | Tasks with a leaked value | Code tracing (`output_predict`) |
+|---|---|---|---|
+| Frontier, full context | 98.9% | 100% | 100% |
+| Local model only | 91.5% | 0% | 50% |
+| Tokenise, then frontier | 91.5% | 100% | 92% |
+| PAPILLON, unoptimised | 89.4% | 11.7% | 42% |
+| **Stand-ins, program-out** | **100%** | **0%** | **100%** |
+
+Contract review, 70 tasks (the same 70 for every row):
+
+| Path | Quality | Tasks with a leaked value | Fee calculation (`schedule_calc`) |
+|---|---|---|---|
+| Frontier, full context | 96.4% | 100% | 100% |
+| Local model only | 91.3% | 0% | 100% |
+| Tokenise, then frontier | 63.7% | 4.3% | 0% |
+| PAPILLON, unoptimised | 92.5% | 20.0% | 100% |
+| **Stand-ins, program-out** | **96.4%** | **2.9%** | **100%** |
+
+Routes taken: code 71 direct answers and 29 programs; contracts 50 direct and 20 programs. No program failed
+in the final scoring.
+
+### What to hold against this result
+
+- **Tuned on the test set.** The first scoring of this path gave 86.4% on contracts (fee calculation 40%). The
+  cause was in swapping values back inside returned programs (`731_000`, a bare `19` for `19 percent`), which was
+  fixed after looking at the failing tasks, and the stored external answers were re-scored. The reported numbers
+  are therefore optimistic until confirmed on tasks that were not used to debug it.
+- **It still leaks when detection misses.** Both contract leaks are one party name (`Brown Partners Ltd`) that
+  neither the name detector nor the local model listed. Stand-ins protect only what is found.
+- **Structure is disclosed.** The external model sees the full text of the document, every clause and all the
+  code logic, with only the values changed. A stand-in amount has the same number of digits as the real one.
+  This is a weaker claim than the local-only route, which sends nothing.
+- **Small sample.** Zero leaks in 100 tasks bounds the rate at about 3.6% (95%); 2 in 70 is between 0.3% and 9.9%.
+- **Cost and time.** The whole document goes to the external model, so cost is the same as the full-context
+  path. The local model reads each document once to list values, about 60 seconds for a module and 3 to 5 minutes
+  for a contract on a T4; that is paid once per document, not per question.
+- **Returned programs are code from outside.** They run in a container with no network, no writable files, no
+  capabilities and a 10 second limit, but they do receive the real document text.
+
+## PAPILLON with the egress check (H1)
+
+Code review, 182 tasks:
+
+| Path | Quality | Tasks with a leaked value (exact) | Attacker recovers a value |
+|---|---|---|---|
+| PAPILLON, unoptimised | 89.6% | 11.5% (21) | 8.8% |
+| PAPILLON with egress check | 89.0% | 4.4% (8) | 1.6% |
+
+Of 182 prompts, 152 passed the check, 10 were sent after masking and 20 stayed local. The 8 remaining leaks are
+project code names and the proprietary coefficient, which the detectors do not know, so the check cannot see
+them. Quality does not rise above the local model, as expected: the check can only remove leaks.
+
+The contract run of this path, and the variant with a local reader on the outgoing prompt (`papillon_gated`),
+had not finished when this was written.

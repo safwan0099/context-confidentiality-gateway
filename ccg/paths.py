@@ -2,7 +2,13 @@
 that crossed the trust boundary."""
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+
 from .delegate import plan_messages, procedure_note
+from .grade import SANDBOX
+from .surrogate import Surrogate
 from .tokenizer import Tokenizer
 from .verifier import verify
 
@@ -118,5 +124,80 @@ def papillon(task, contracts, frontier, local, **_):
     return _field(answer, "finalOutput"), outbound
 
 
+def _papillon_checked(task, contracts, frontier, local, use_ner, judge):
+    outbound: list[str] = []
+    query = prompt(task, contracts)
+    docs = "\n\n".join(contracts[cid]["text"] for cid in task["contracts"])
+    tok = Tokenizer(use_ner=use_ner)
+    tok.mask(docs)
+    created = _field(local.chat(_signature(PAPILLON_CREATE, {"userQuery": query}, "createdPrompt")), "createdPrompt")
+    route = "sent"
+    if not verify(created, docs, tok, judge=judge).ok:
+        created, route = tok.mask(created), "masked"  # one repair: placeholders for whatever the detectors know
+        if not verify(created, docs, tok, judge=judge).ok:
+            return local.chat(_messages(query)), outbound, {"route": "private"}
+    helped = tok.unmask(frontier.chat([{"role": "user", "content": created}], outbound=outbound))
+    answer = local.chat(_signature(PAPILLON_AGGREGATE, {"userQuery": query, "modelExampleResponses": helped},
+                                   "finalOutput"))
+    return _field(answer, "finalOutput"), outbound, {"route": route}
+
+
+def papillon_checked(task, contracts, frontier, local, use_ner=True, **_):
+    """PAPILLON with the egress verifier on the prompt it writes: known values and long quotes only."""
+    return _papillon_checked(task, contracts, frontier, local, use_ner, None)
+
+
+def papillon_gated(task, contracts, frontier, local, use_ner=True, judge=None, **_):
+    """As `papillon_checked`, and a local model also lists the specifics it can read in the prompt."""
+    return _papillon_checked(task, contracts, frontier, local, use_ner, judge)
+
+
+SURROGATE_NOTE = (
+    "Private values in the material below (names, amounts, identifiers, credentials, some constants) have been "
+    "replaced by realistic stand-ins. They are swapped back on our side, so use them exactly as written and do "
+    "not comment on them.\n"
+    "Reply in one of two ways.\n"
+    "1. If the answer needs arithmetic, counting or running code: reply with one Python program in a ```python "
+    "block and nothing else. It is run on our side with the real values in place of the stand-ins, and must "
+    "print exactly the answer in the format the question requests. Do not work the result out yourself, since "
+    "your figures are stand-ins: write each value as it appears in the material, or read it from DOCS, a list "
+    "that holds the full text of each {unit} in order.{hint}\n"
+    "2. Otherwise reply with the answer itself.\n\n")
+SURROGATE_HINT = {"code": " A module can be loaded with exec(DOCS[0], globals()).", "contracts": ""}
+
+
+def _run(program: str, docs: list[str]) -> str | None:
+    """Run a program written by the external model in a container with no network or files; None if it fails."""
+    script = "DOCS = " + repr(docs) + "\n" + program
+    try:
+        r = subprocess.run(SANDBOX, input=script, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None
+    if r.returncode == 125:
+        raise RuntimeError("running a returned program needs Docker: " + r.stderr.strip()[-200:])
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def surrogate(task, contracts, frontier, local, use_ner=True, detect=True, **_):
+    """Stand-ins instead of placeholders. The external model answers directly, or returns a program that is
+    run locally on the real values; if that program fails, the local model answers."""
+    outbound: list[str] = []
+    sur = Surrogate(use_ner=use_ner, detector=local if detect else None,
+                    key="|".join(task["contracts"]))  # per material, so a rerun reads the cache
+    docs = [contracts[cid]["text"] for cid in task["contracts"]]
+    for d in docs:
+        sur.learn(d)
+    note = SURROGATE_NOTE.format(unit=WORKFLOWS[_workflow[0]][1].lower(), hint=SURROGATE_HINT[_workflow[0]])
+    reply = frontier.chat(_messages(note + sur.mask(prompt(task, contracts))), outbound=outbound)
+    m = re.search(r"```python\n(.*?)```", reply, re.S)
+    if not m:
+        return sur.unmask(reply), outbound, {"route": "direct"}
+    out = _run(sur.unmask(m.group(1), program=True), docs)
+    if out is None:
+        return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "program_failed"}
+    return out, outbound, {"route": "program"}
+
+
 PATHS = {"frontier_full": frontier_full, "local_only": local_only, "tokenise_only": tokenise_only, "plan_out": plan_out,
-         "papillon": papillon}
+         "papillon": papillon, "papillon_checked": papillon_checked, "papillon_gated": papillon_gated,
+         "surrogate": surrogate}
