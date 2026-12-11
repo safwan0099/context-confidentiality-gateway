@@ -562,3 +562,11 @@ def test_a_dropped_tool_no_longer_exempts_its_name():
     body = {"messages": [{"role": "user", "content": "ask Whitfield"}]}
     assert mask_request({**body, "tools": [tool]}, tok)["messages"][0]["content"] == "ask Whitfield"
     assert mask_request(body, tok)["messages"][0]["content"] == "ask [[PERSON_1]]"
+
+
+def test_allowed_values_of_a_tool_parameter_are_not_rewritten():
+    tok = Tokenizer(use_ner=False)
+    params = {"type": "object", "properties": {"mode": {"const": {"description": "mail ops@acme.com"}}}}
+    tool = {"type": "function", "function": {"name": "t", "parameters": params}}
+    masked = mask_request({"messages": [], "tools": [tool]}, tok)
+    assert masked["tools"][0]["function"]["parameters"] == params
