@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
-import sys
 
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", s.lower())).strip()
@@ -78,16 +78,23 @@ def grade(task: dict, answer: str) -> float:
 
 
 def _passes(gold: dict, answer: str) -> bool:
-    """Runs the answer's function inside the module, in a separate process, against the reference outputs."""
+    """Runs the answer's function inside the module against the reference outputs. The answer is model
+    output, so it runs in a container with no network, no mounted files and no environment."""
     code = re.sub(r"^```\w*\n|\n```\s*$", "", answer.strip())
     script = (gold["module"] + "\n\n" + code + "\n\nimport json\nprint(json.dumps(["
               + gold["function"] + "(*a) for a in json.loads(" + repr(json.dumps(gold["cases"])) + ")]))\n")
     try:
-        r = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, timeout=10)
+        r = subprocess.run(SANDBOX, input=script, capture_output=True, text=True, timeout=60)
+        if r.returncode == 125:  # Docker itself failed, which says nothing about the answer
+            raise RuntimeError("bug_fix grading needs Docker: " + r.stderr.strip()[-200:])
         return r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1]) == gold["expected"]
     except (subprocess.TimeoutExpired, ValueError, IndexError):
         return False
 
+
+SANDBOX = ["docker", "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL", "--user", "65534",
+           "--memory", "256m", "--pids-limit", "64", os.environ.get("CCG_SANDBOX_IMAGE", "python:3.12-alpine"),
+           "timeout", "10", "python", "-I", "-"]
 
 # jurisdictions whose names contain another jurisdiction's name
 LONGER = ["west virginia", "new mexico", "new england", "new south wales", "northern ireland", "south africa",
