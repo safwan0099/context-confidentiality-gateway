@@ -26,14 +26,23 @@ PATTERNS = {
         re.S),
     # reference codes such as ABC-1234-XY or KEY-QXZRTPLM: hyphen-joined upper-case groups that hold a digit
     # or a run of four consonants, which ordinary hyphenated words do not
+    # internal hosts and private addresses. A bare `threading.local` is code, not a host, so a name
+    # needs a digit or hyphen, or to sit in a URL or string
+    "HOST": re.compile(
+        r"(?:(?<=//)|(?<=@)|(?<=[\"'])|\b(?=[\w.-]*[\d-]))(?<![\w.-])[A-Za-z0-9](?:[\w-]*\.)+(?:internal|corp|local|lan)\b(?![\w(]|\.\w|-\w)"
+        r"|(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d]|\.\d)"),
     "CODE": re.compile(r"\b(?=[A-Z0-9-]*(?:\d|[B-DF-HJ-NP-TV-Z]{4}))[A-Z0-9]{2,}(?:-[A-Z0-9]{2,})+\b"),
 }
+# a quoted literal assigned to a name that says it is a credential; group 1 is the literal
+ASSIGNED_SECRET = re.compile(
+    r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|credential)\w*[\"']?\s*[:=]\s*[\"']([^\"'\s]{6,})[\"']")
 NER_TYPES = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "PHONE_NUMBER": "PHONE", "IBAN_CODE": "IBAN", "EMAIL_ADDRESS": "EMAIL"}
 
 
 def secret_spans(text: str) -> list[tuple[int, int]]:
     """Credentials: the built-in shapes plus the Gitleaks rule set."""
-    return [m.span() for m in PATTERNS["SECRET"].finditer(text)] + [(a, b) for a, b, _ in secrets.find(text)]
+    return ([m.span() for m in PATTERNS["SECRET"].finditer(text)] + [m.span(1) for m in ASSIGNED_SECRET.finditer(text)]
+            + [(a, b) for a, b, _ in secrets.find(text)])
 
 
 TOKEN = re.compile(r"\[\[([A-Z]+)_(\d+)\]\]")
@@ -92,6 +101,7 @@ class Tokenizer:
 
     def _spans(self, text: str) -> list[tuple[int, int, str]]:
         spans = [(m.start(), m.end(), kind) for kind, rx in PATTERNS.items() for m in rx.finditer(text)]
+        spans += [(*m.span(1), "SECRET") for m in ASSIGNED_SECRET.finditer(text)]
         spans += [(a, b, "SECRET") for a, b, _ in secrets.find(text)]
         if self.use_ner == "gliner":
             spans += _gliner_spans(text)

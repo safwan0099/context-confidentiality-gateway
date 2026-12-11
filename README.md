@@ -17,7 +17,7 @@ proxy, with streaming and tool calls on both.
 | Route | Default label | What leaves the trust boundary |
 |---|---|---|
 | `pass` | `public` | The request, unchanged. |
-| `token` | `internal` | The request with emails, phones, IBANs, amounts, reference codes and (with NER) names swapped for reversible tokens. The answer is restored locally. |
+| `token` | `internal` | The request with emails, phones, IBANs, amounts, reference codes, internal hosts and addresses, credentials and (with NER) names swapped for reversible tokens. The answer is restored locally. |
 | `private` | `confidential`, `restricted` | Nothing. The private model answers. |
 | `block` | `prohibited` | Nothing. The request is refused with 403. |
 
@@ -142,7 +142,11 @@ can be reproduced.
 
 A second workflow, code review, has 260 tasks over 40 synthetic Python modules with planted
 credentials, hosts and a proprietary coefficient: `python -m ccg.build_code_dataset`, then
-run with `--config config.code.yaml`. Its `bug_fix` grader runs model-written code, in a
+run with `--config config.code.yaml`. In that run tokenising left the internal host in every
+module and the database password in 57%; the host and assigned-credential detectors added
+afterwards mask both in all 40 modules (measured on the masked text, not re-run through the
+models). Project code names and constants in code are still not detected, so code holding
+proprietary logic belongs on the private route, which the `code` preset enforces by phrase. Its `bug_fix` grader runs model-written code, in a
 Docker container with no network or mounted files, so it needs Docker.
 
 ### Data
