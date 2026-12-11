@@ -436,3 +436,10 @@ async def test_audit_session_prefix_is_not_a_plain_hash_of_the_token(gw, monkeyp
     await c.post("/v1/chat/completions", json=ask("hi"), headers={"authorization": "Bearer alice-token", "x-ccg-session": "s1"})
     session = c.audit()[-1]["session"]
     assert session.endswith(":s1") and not session.startswith(hashlib.sha256(b"alice-token").hexdigest()[:12])
+
+
+async def test_delegate_answers_privately_when_the_restatement_fails(gw):
+    up = Upstreams(private=lambda body: httpx.Response(400, json={}) if body["messages"][0]["content"] == RESTATE
+                   else completion("private answer"))
+    r = await gw(up).post("/v1/chat/completions", json=ask("What is the fee?"), headers={"x-ccg-label": "confidential"})
+    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private" and not up.seen["external"]
