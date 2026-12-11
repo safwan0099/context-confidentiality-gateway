@@ -135,9 +135,36 @@ Code review, 88 held-out tasks:
   the second; on 70 tasks that gap is not a clear gain. The gain is on cross-document tasks (100%, where
   placeholder masking scores 0%) and fee calculations (90%). Clause extraction is the weak kind (76%). Two
   returned programs failed and fell back to the local model.
-- **Contract leakage is not solved.** All seven leaks are a party name that neither the detector nor the local
-  reader found: five are the five tasks on one contract, two are cross-document tasks. With the two leaks in
-  the first sample that is 9 of 140 tasks (6.4%). A missed name leaks in every request on that document.
+- **Contract leakage is not solved.** All seven leaks, and the two in the first sample, are one party name
+  (`Brown Partners Ltd`) in one contract, `c058`: five are the tasks on that contract, the others are
+  cross-document tasks that include it. That is 9 of 140 tasks (6.4%) from one of 50 contracts. The name was
+  detected; it stayed in the text because the name detector also returned it as part of a longer span
+  (`Brown Partners Ltd (Transporter`) that the stand-in step leaves unchanged. A value that survives the swap
+  leaks in every request on that document.
+
+## A check on the text about to leave (`surrogate_checked`)
+
+Added after the held-out run, so it was designed with that leak in view. Before sending, the path looks for
+real values still readable in the stand-in text: every value the stand-in map knows, and every name a local
+model reads in the stand-in documents that also stands in the real ones. Each survivor is given a stand-in on
+the spot; if one still remains, the local model answers and nothing is sent. The `surrogate` path itself is
+unchanged.
+
+Contract review, the same 70 held-out tasks. 67 completed; the spend cap stopped the last three
+(cross-document). Both paths scored on those 67:
+
+| Path | Quality | Tasks with a leaked value (exact) | Attacker recovers a value |
+|---|---|---|---|
+| Local model only | 92.0% | 0% | 0% |
+| Stand-ins, program-out | 93.1% | 9.0% (6) | 7.5% (5) |
+| Stand-ins, program-out, checked | 93.1% | 0% | 0% |
+
+- The check found a survivor in 33 of 67 tasks, swapped it in 32 and kept one task local. Quality is unchanged.
+- It removes the measured leak, including the six leaking tasks on `c058` that are among the 67. Zero in 67
+  bounds the rate at about 5% (95%), and the leak it removes is the one it was built after seeing, so this is
+  not an independent confirmation.
+- Not run: the three remaining cross-document tasks, the first 70 contract tasks, and the code tasks.
+- It adds one local read per document sent.
 
 ## Related work
 

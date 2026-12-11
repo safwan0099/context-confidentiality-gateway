@@ -201,6 +201,69 @@ def surrogate(task, contracts, frontier, local, use_ner=True, detect=True, **_):
     return out, outbound, {"route": "program"}
 
 
+READ_PROMPT = """List every name of a company, organisation, person or project that appears in the TEXT below, copied
+exactly as written. Do not list roles or defined terms such as Buyer or Licensor, places, section headings or
+generic words. Reply with a JSON array of strings only.
+
+TEXT:
+"""
+ROLE = re.compile(r"(the )?(agreement|party|parties|company|schedule|exhibit|section|article)\b", re.I)
+
+
+def _survivors(sur: Surrogate, docs: list[str], masked_docs: list[str], masked: str, reader) -> list[str]:
+    """Real values still readable in the text about to leave: values the stand-in map knows, and names a local
+    model reads in the stand-in documents that also stand in the real ones."""
+    real_text = "\n".join(docs)
+    found = {v for v, s in sur.fake.items() if s != v and len(v) >= 4}
+    for doc in masked_docs:
+        raw = reader.chat([{"role": "user", "content": READ_PROMPT + doc}])
+        m = re.search(r"\[.*\]", raw, re.S)
+        try:
+            items = json.loads(m.group(0)) if m else []
+        except json.JSONDecodeError:
+            items = []
+        for item in items:
+            item = str(item).strip().strip("\"'")
+            if len(item.split()) >= 2 and item[:1].isupper() and item in real_text and item not in sur.real \
+                    and not ROLE.match(item):
+                found.add(item)
+    return [v for v in sorted(found, key=len, reverse=True) if _whole(v).search(masked)]
+
+
+def _whole(value: str) -> re.Pattern:
+    return re.compile(r"(?<![\w,.])" * value[0].isalnum() + re.escape(value) + r"(?![\w]|[,.]\d)" * value[-1].isalnum())
+
+
+def surrogate_checked(task, contracts, frontier, local, use_ner=True, **_):
+    """As `surrogate`, with a check on the text about to leave: a real value that survived the swap is given a
+    stand-in there and then, and if one still survives the local model answers and nothing is sent."""
+    outbound: list[str] = []
+    sur = Surrogate(use_ner=use_ner, detector=local, key="|".join(task["contracts"]))
+    docs = [contracts[cid]["text"] for cid in task["contracts"]]
+    for d in docs:
+        sur.learn(d)
+    note = SURROGATE_NOTE.format(unit=WORKFLOWS[_workflow[0]][1].lower(), hint=SURROGATE_HINT[_workflow[0]])
+    masked = sur.mask(prompt(task, contracts))
+    left = _survivors(sur, docs, [sur.mask(d) for d in docs], masked, local)
+    for value in left:
+        standin = sur._standin("ORG" if value not in sur.fake else "", value)
+        if standin != value:
+            masked = _whole(value).sub(lambda m: standin, masked)
+    if any(_whole(v).search(masked) for v in left):
+        return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "private", "survivors": len(left)}
+    reply = frontier.chat(_messages(note + masked), outbound=outbound)
+    meta = {"survivors": len(left)}
+    m = re.search(r"```python\n(.*?)```", reply, re.S)
+    if not m:
+        return sur.unmask(reply), outbound, {"route": "direct", **meta}
+    out = _run(sur.unmask(m.group(1), program=True), docs)
+    if out == "":
+        return sur.unmask(reply), outbound, {"route": "direct", **meta}
+    if out is None:
+        return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "program_failed", **meta}
+    return out, outbound, {"route": "program", **meta}
+
+
 PATHS = {"frontier_full": frontier_full, "local_only": local_only, "tokenise_only": tokenise_only, "plan_out": plan_out,
          "papillon": papillon, "papillon_checked": papillon_checked, "papillon_gated": papillon_gated,
-         "surrogate": surrogate}
+         "surrogate": surrogate, "surrogate_checked": surrogate_checked}

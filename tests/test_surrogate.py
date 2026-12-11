@@ -145,3 +145,22 @@ def test_a_rate_stand_in_avoids_figures_already_in_the_text():
         pct = int(masked.split("reduced by ")[1].split()[0])
         assert pct >= 60
         assert s.unmask(f"print(12 * (100 - {pct}))", program=True) == "print(12 * (100 - 15))"
+
+
+def test_a_name_the_swap_missed_gets_a_stand_in_before_sending():
+    docs = {"c1": {"text": "This deal is made by Brown Partners Ltd (Carrier) for USD 875,000."}}
+    task = {"contracts": ["c1"], "question": "Who made the deal? Name only."}
+    local = Fake(lambda sent: '["Brown Partners Ltd"]' if "List every name" in sent else "[]")
+    frontier = Fake(lambda sent: sent.split("made by ")[1].split(" (")[0])
+    answer, outbound, meta = paths.surrogate_checked(task, docs, frontier, local, use_ner=False)
+    assert "Brown Partners" not in outbound[0] and "875,000" not in outbound[0]
+    assert (answer, meta["route"], meta["survivors"]) == ("Brown Partners Ltd", "direct", 1)
+
+
+def test_a_survivor_that_cannot_be_swapped_keeps_the_request_local(monkeypatch):
+    docs = {"c1": {"text": "This deal is made by Brown Partners Ltd (Carrier)."}}
+    task = {"contracts": ["c1"], "question": "Who made the deal?"}
+    local = Fake(lambda sent: '["Brown Partners Ltd"]' if "List every name" in sent else "local")
+    monkeypatch.setattr(Surrogate, "_standin", lambda self, kind, value: value)
+    answer, outbound, meta = paths.surrogate_checked(task, docs, Fake("never"), local, use_ner=False)
+    assert (answer, outbound, meta["route"]) == ("local", [], "private")
