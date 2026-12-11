@@ -65,7 +65,9 @@ in the final scoring.
 - **Small sample.** Zero leaks in 100 tasks bounds the rate at about 3.6% (95%); 2 in 70 is between 0.3% and 9.9%.
 - **Cost and time.** The whole document goes to the external model, so cost is the same as the full-context
   path. The local model reads each document once to list values, about 60 seconds for a module and 2 to 5 minutes
-  for a contract on a T4; that is paid once per document, not per question.
+  for a contract; that is paid once per document, not per question. These times, and the seconds per task below,
+  were measured with the local model on CPU: Ollama had started before the GPU driver loaded, which was noticed
+  only later. Scores are not affected.
 - **Returned programs are code from outside.** They run in a container with no network, no writable files, no
   capabilities and a 10 second limit, but they do receive the real document text.
 
@@ -96,3 +98,46 @@ The reader catches most of the code names the detectors miss, and two leaks rema
 the local model alone on quality, and far slower.
 
 Neither PAPILLON variant was run on the contract tasks: the spend cap was reached first.
+
+
+## Confirmation on held-out tasks
+
+The stand-in path was frozen at commit `087e809` and run on the tasks of the 140-task contract sample that the
+70-task sample above did not use (`--limit 140 --held-out-from 70`). The contracts themselves are the same 50; only the tasks
+are new. Of 70 tasks, 58 completed; the provider key reached its spending limit before the last 12 (2 summary,
+10 cross-document) and before any of the 88 held-out code tasks. The code result is therefore **not confirmed**.
+
+Contract review, the 58 held-out tasks that completed, all paths scored on the same tasks:
+
+| Path | Quality | Tasks with a leaked value (exact) |
+|---|---|---|
+| Frontier, full context | 93.1% | 100% |
+| Local model only | 87.9% | 0% |
+| Tokenise, then frontier | 73.1% | |
+| PAPILLON, unoptimised | 89.6% | |
+| Stand-ins, program-out | 92.1% | 8.6% (5) |
+
+- **Quality holds.** The path stays within one point of the frontier and four above the local model. On fee
+  calculations it scores 90% (frontier 100%, local 80%).
+- **Leakage does not.** All five leaks are the five tasks on one contract, where neither the detector nor the
+  local reader found one party name. With the two leaks in the first sample that is 7 of 128 tasks (5.5%) on
+  two of 50 contracts. A missed name leaks in every request on that document.
+- The cross-document tasks, where placeholder masking scored 0%, are not in the 58.
+
+## Related work
+
+A search after these runs found that the combination is not new. Read from abstracts and key sections only:
+
+- **Cloud plans over stand-ins, device executes on real values:** PAAC (arXiv 2605.08646) uses typed placeholders
+  and a local registry for agent tool calls; Trustworthy Virtual Memory (arXiv 2609.15011) does the same for
+  agent memory; ExAb-OPT (arXiv 2612.05290) has the frontier model write solver code over symbolic references
+  bound locally; collaborative numerical reasoning (arXiv 2504.00299) and the program baseline in ADLER
+  (arXiv 2610.38126) do it for arithmetic.
+- **Realistic surrogates instead of placeholders:** SurrogateShield (arXiv 2606.29567), Preempt
+  (arXiv 2504.05147), Veil-Then-Reveal (arXiv 2610.22800).
+- **Reversible privacy gateways:** Polaris-Mist (arXiv 2612.00074) and several open-source proxies.
+
+What this work does differently, as far as that search shows: the returned program runs on the real document
+text rather than on re-bound values, so its answer does not depend on swapping values back; stand-ins are
+realistic values rather than typed placeholders; the workloads are whole contracts and code modules; and
+local-only is reported as a baseline, which shows the hybrid only gains on arithmetic and code tracing.
