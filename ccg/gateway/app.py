@@ -123,8 +123,8 @@ class Gateway:
                 {"role": "system", "content": CLASSIFY.format(labels=", ".join(allowed))},
                 {"role": "user", "content": "<request>\n" + text + "\n</request>"}]}, False)
             answer = (r["choices"][0]["message"].get("content") or "").strip().strip(".`\"'").lower()
-        except (UpstreamError, httpx.HTTPError, KeyError, IndexError):
-            return None
+        except (UpstreamError, httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError):
+            return None  # an unreadable reply is treated like no label
         return answer if answer in allowed else None
 
     # ---- routes ---------------------------------------------------------------------------

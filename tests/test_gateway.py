@@ -357,3 +357,15 @@ async def test_auto_label_leaves_requests_with_images_private(gw):
                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
     r = await c.post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]})
     assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+
+
+async def test_auto_label_survives_a_reply_that_is_not_json(gw):
+    calls = []
+
+    def private(body):
+        calls.append(1)
+        return httpx.Response(200, text="<html>") if len(calls) == 1 else completion("private answer")
+
+    up = Upstreams(private=private)
+    r = await gw(up, auto_label={"enabled": True}).post("/v1/chat/completions", json=ask("hello"))
+    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
