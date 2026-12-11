@@ -2,19 +2,63 @@
 
 Benchmark harness and gateway for a context-preserving AI confidentiality layer.
 
-The question this repo answers first: on contract review, does anything beat simply
-keeping sensitive work on a self-hosted model? Phase 1 measures the baselines. The
-gateway and delegation paths are added only if the baselines leave a gap worth closing.
+It has two parts: a gateway server that decides, per request, whether content may leave
+the trust boundary and in what form, and a benchmark that measures what each route costs
+in answer quality and leaks.
 
-## Phase 1: benchmark harness
+Nothing here guarantees zero leakage. Tokenisation is pseudonymisation, not anonymity,
+and the egress verifier reduces risk rather than proving safety.
 
-300 contract-review tasks over 50 contracts, each run through three paths:
+## Gateway
+
+An OpenAI-compatible (`/v1/chat/completions`) and Anthropic-compatible (`/v1/messages`)
+proxy, with streaming and tool calls on both.
+
+| Route | Default label | What leaves the trust boundary |
+|---|---|---|
+| `pass` | `public` | The request, unchanged. |
+| `token` | `internal` | The request with emails, phones, IBANs, amounts, reference codes and (with NER) names swapped for reversible tokens. The answer is restored locally. |
+| `delegate` | `confidential` | Only the user's task, masked. The external model returns a procedure and the private model applies it to the material. |
+| `private` | `restricted` | Nothing. The private model answers. |
+| `block` | `prohibited` | Nothing. The request is refused with 403. |
+
+- The label comes from the `x-ccg-label` header or `metadata.ccg_label`. A missing or
+  unknown label is routed `private`.
+- Detectors can only make a route stricter: a credential forces `private`, and personal
+  data in a `public` request forces `token`.
+- Every outbound payload passes the egress verifier (`ccg/verifier.py`). A failure, or an
+  external error, falls back to `private`.
+- `x-ccg-session` keeps one token map across the turns of a conversation. Maps live in
+  memory only and expire.
+- `audit.jsonl` records the decision, route, verifier result and a hash of the outbound
+  payload. It never stores prompt text.
+- Responses carry `x-ccg-route` and `x-ccg-request-id`.
+
+```bash
+export GROQ_API_KEY=...
+python -m ccg.gateway --config gateway.yaml --port 8080
+curl localhost:8080/v1/chat/completions -H 'content-type: application/json' \
+  -H 'x-ccg-label: internal' -d '{"model":"ccg","messages":[{"role":"user","content":"..."}]}'
+```
+
+Any OpenAI or Anthropic SDK works by pointing its base URL at the gateway.
+`gateway.yaml` sets the two upstreams and the policy. The `private` upstream must be a
+model server you control (vLLM, Ollama); the shipped Groq URL is a stand-in for testing
+and gives no confidentiality.
+
+Not built yet: source-system connectors, an MCP proxy, per-user authentication and
+persistent sessions.
+
+## Benchmark
+
+300 contract-review tasks over 50 contracts, each run through four paths:
 
 | Path | What leaves the trust boundary |
 |---|---|
 | `frontier_full` | Everything. Reference quality. |
 | `local_only` | Nothing. |
 | `tokenise_only` | The contract with detected values swapped for reversible tokens. |
+| `plan_out` | Only the task question, after the egress verifier passes it. |
 
 Per path the harness reports quality by task kind, latency, and two leak metrics, each
 with a 95% Wilson interval:
@@ -24,8 +68,11 @@ with a 95% Wilson interval:
 - **Attacker inference:** a model that reads only the outbound payloads and tries to
   recover those values.
 
-Gate: if `local_only` reaches 90% of `frontier_full` quality, the right product is a
+Gate 1: if `local_only` reaches 90% of `frontier_full` quality, the right product is a
 router, not a delegation layer.
+
+Gate 2: `plan_out` earns its place if it closes at least 10% of the frontier gap, leaks
+on under 1% of tasks and adds under 10 seconds of model time per task.
 
 ### Data
 
@@ -44,9 +91,10 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev,presidio]' && python -m spacy download en_core_web_lg
 python -m ccg.build_dataset          # rebuilds data/ from CUAD
 pytest -q
-export GEMINI_API_KEY=... GROQ_API_KEY=...
-python -m ccg.run --limit 14 --out runs/pilot    # small pilot
-python -m ccg.run --out runs/full
+export GROQ_API_KEY=...
+python -m ccg.run --limit 14 --out runs/pilot    # small pilot, equal share of each task kind
+./run_bg.sh 70                                   # all four paths in the background
+python -m ccg.report runs/frontier_full runs/local_only runs/tokenise_only runs/plan_out
 ```
 
 Models are set in `config.yaml`. Calls are cached in `.cache/llm`, so an interrupted
@@ -60,3 +108,7 @@ excluded from the scores.
   inference is a lower bound on what a provider could recover.
 - Tokenisation detection is regex plus Presidio NER, on purpose: it is the ordinary
   baseline, not an oracle.
+
+## Licence
+
+Apache 2.0, see `LICENSE`. Third-party data and rules are credited in `NOTICE`.

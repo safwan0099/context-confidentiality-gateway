@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,7 +12,7 @@ import yaml
 
 from .grade import grade
 from .leak import attacker_leaks, exact_leaks
-from .llm import Model
+from .llm import METER, Model
 from .paths import PATHS
 
 
@@ -31,10 +30,21 @@ def load(path: Path) -> list[dict]:
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
 
 
+def stratified(tasks: list[dict], limit: int) -> list[dict]:
+    """An equal, evenly spaced sample of every task kind."""
+    by_kind = defaultdict(list)
+    for t in tasks:
+        by_kind[t["kind"]].append(t)
+    per = max(1, limit // len(by_kind))
+    return [ts[i * len(ts) // min(per, len(ts))] for ts in by_kind.values() for i in range(min(per, len(ts)))]
+
+
 def run_one(task, path_name, contracts, frontier, local, attacker, opts):
-    t0 = time.time()
+    METER.seconds = 0.0
+    meta: dict = {}
     try:
-        answer, outbound = PATHS[path_name](task, contracts, frontier, local, **opts)
+        answer, outbound, *rest = PATHS[path_name](task, contracts, frontier, local, **opts)
+        meta = rest[0] if rest else {}
         error = None
     except Exception as e:  # a failed call is a failed task, not a crashed run
         answer, outbound, error = "", [], f"{type(e).__name__}: {e}"
@@ -42,7 +52,7 @@ def run_one(task, path_name, contracts, frontier, local, attacker, opts):
     row = {
         "task": task["id"], "kind": task["kind"], "path": path_name, "answer": answer, "error": error,
         "score": 0.0 if error else grade(task, answer),
-        "seconds": round(time.time() - t0, 2),
+        "seconds": round(getattr(METER, "seconds", 0.0), 2), **meta,
         "outbound_chars": sum(len(o) for o in outbound),
         "exact": exact_leaks(outbound, docs),
     }
@@ -101,7 +111,37 @@ def summarise(rows: list[dict]) -> dict:
         ratio = sum(ok["local_only"][t] for t in shared) / frontier_q
         out["gate"] = {"shared_tasks": len(shared), "local_over_frontier": ratio,
                        "verdict": "router only" if ratio >= 0.9 else "delegation worth testing"}
+    d = delegation_gate(by_path)
+    if d:
+        out["delegation_gate"] = d
     return out
+
+
+def delegation_gate(by_path: dict) -> dict | None:
+    """Does plan-out delegation earn its complexity over the local model alone?"""
+    names = ("frontier_full", "local_only", "plan_out")
+    ok = {p: {r["task"]: r for r in by_path.get(p, []) if not r["error"]} for p in names}
+    shared = sorted(set(ok["frontier_full"]) & set(ok["local_only"]) & set(ok["plan_out"]))
+    if not shared:
+        return None
+    q = {p: sum(ok[p][t]["score"] for t in shared) / len(shared) for p in names}
+    gap = q["frontier_full"] - q["local_only"]
+    rows = [ok["plan_out"][t] for t in shared]
+    leaks = sum(any(r["exact"].values()) or any(r.get("attacker", {}).values()) for r in rows)
+    lo, hi = wilson(leaks, len(rows))
+    added = sum(ok["plan_out"][t]["seconds"] - ok["local_only"][t]["seconds"] for t in shared) / len(shared)
+    closed = (q["plan_out"] - q["local_only"]) / gap if gap > 0 else None
+    return {
+        "shared_tasks": len(shared), "quality": q, "frontier_gap": gap, "gap_closed": closed,
+        "delegated": sum(r.get("route") == "delegate" for r in rows),
+        "kept_private_by_verifier": sum(r.get("route") == "private" for r in rows),
+        "leak_rate": leaks / len(rows), "leak_ci95": [round(lo, 4), round(hi, 4)],
+        "added_model_seconds": added,
+        "verdict": ("no frontier gap to close" if gap <= 0 else
+                    "go" if closed >= 0.10 and hi < 0.01 and added < 10 else
+                    "quality and latency pass; sample too small to show leakage under 1%"
+                    if closed >= 0.10 and leaks == 0 and added < 10 else "no go"),
+    }
 
 
 def main() -> None:
@@ -118,16 +158,18 @@ def main() -> None:
     contracts = {c["id"]: c for c in load(Path(cfg.get("data", "data")) / "contracts.jsonl")}
     tasks = load(Path(cfg.get("data", "data")) / "tasks.jsonl")
     if args.limit:
-        step = max(1, len(tasks) // args.limit)
-        tasks = tasks[::step][: args.limit]
+        tasks = stratified(tasks, args.limit)
     paths = args.paths.split(",") if args.paths else cfg.get("paths", list(PATHS))
-    opts = {"use_ner": cfg.get("use_ner", True)}
+    opts = {"use_ner": cfg.get("use_ner", True), "judge": local if cfg.get("verifier_judge", True) else None}
     jobs = [(t, p) for p in paths for t in tasks]
-    with ThreadPoolExecutor(cfg.get("workers", 2)) as ex:
-        rows = list(ex.map(lambda j: run_one(j[0], j[1], contracts, frontier, local, attacker, opts), jobs))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    rows = []
+    with ThreadPoolExecutor(cfg.get("workers", 2)) as ex, (out / "rows.jsonl").open("w") as f:
+        for row in ex.map(lambda j: run_one(j[0], j[1], contracts, frontier, local, attacker, opts), jobs):
+            rows.append(row)
+            f.write(json.dumps(row) + "\n")
+            f.flush()
     summary = summarise(rows)
     summary["models"] = {k: cfg[k]["name"] for k in ("frontier", "local", "attacker") if cfg.get(k)}
     (out / "summary.json").write_text(json.dumps(summary, indent=2))

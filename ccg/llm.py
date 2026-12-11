@@ -17,7 +17,30 @@ PROVIDERS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
+    "aisa": ("https://api.aisa.one/v1", "AISA_API_KEY"),
+    "ollama": ("http://localhost:11434/v1", None),
 }
+# every paid call appends its cost here; a call is refused once the total reaches CCG_BUDGET_USD
+LEDGER = Path(".cache/spend.jsonl")
+_LEDGER_LOCK = threading.Lock()
+
+
+def spent() -> float:
+    if not LEDGER.exists():
+        return 0.0
+    return sum(json.loads(line)["usd"] for line in LEDGER.read_text().splitlines() if line.strip())
+
+
+class BudgetExhausted(RuntimeError):
+    pass
+
+
+# seconds of model time spent by the current thread, excluding rate-limit waits; cached calls replay theirs
+METER = threading.local()
+
+
+def _spend(seconds: float) -> None:
+    METER.seconds = getattr(METER, "seconds", 0.0) + seconds
 
 
 class QuotaExhausted(RuntimeError):
@@ -34,6 +57,8 @@ class Model:
     cache_dir: Path = Path(".cache/llm")
     base_url: str | None = None
     max_tokens: int | None = None
+    price: tuple | None = None  # USD per million input and output tokens
+    send_temperature: bool = True  # some hosted models reject the parameter
     extra: dict = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _last: float = field(default=0.0, repr=False)
@@ -47,17 +72,22 @@ class Model:
             outbound.append("\n\n".join(m["content"] for m in messages))
         path = self.cache_dir / (self._key(messages, temperature) + ".json")
         if path.exists():
-            return json.loads(path.read_text())["text"]
-        text = self._call(messages, temperature)
+            hit = json.loads(path.read_text())
+            _spend(hit.get("seconds", 0.0))
+            return hit["text"]
+        text, seconds = self._call(messages, temperature)
+        _spend(seconds)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"model": self.name, "text": text}))
+        path.write_text(json.dumps({"model": self.name, "text": text, "seconds": round(seconds, 3)}))
         return text
 
-    def _call(self, messages, temperature) -> str:
+    def _call(self, messages, temperature) -> tuple[str, float]:
         base, env = PROVIDERS[self.provider]
         base = self.base_url or base
-        headers = {"Authorization": f"Bearer {os.environ[env]}"}
-        body = {"model": self.name, "messages": messages, "temperature": temperature, **self.extra}
+        headers = {"Authorization": f"Bearer {os.environ[env]}"} if env else {}
+        body = {"model": self.name, "messages": messages, **self.extra}
+        if self.send_temperature:
+            body["temperature"] = temperature
         if self.max_tokens:
             body["max_tokens"] = self.max_tokens
         delay = 5.0
@@ -67,7 +97,12 @@ class Model:
                 if wait > 0:
                     time.sleep(wait)
                 self._last = time.time()
-            r = httpx.post(f"{base}/chat/completions", headers=headers, json=body, timeout=180)
+            budget = float(os.environ.get("CCG_BUDGET_USD", "0"))
+            if self.price and budget and spent() >= budget:
+                raise BudgetExhausted(f"spend cap of ${budget:.2f} reached")
+            t0 = time.time()
+            r = httpx.post(f"{base}/chat/completions", headers=headers, json=body, timeout=600)
+            seconds = time.time() - t0
             if r.status_code == 429 and "per day" in r.text.lower():
                 raise QuotaExhausted(f"{self.provider}/{self.name}: daily quota exhausted")
             if r.status_code in (413, 429) and "too large" in r.text.lower():
@@ -78,8 +113,16 @@ class Model:
                 delay = min(delay * 2, 90)
                 continue
             r.raise_for_status()
+            if self.price:
+                u = r.json().get("usage") or {}
+                usd = (u.get("prompt_tokens", 0) * self.price[0] + u.get("completion_tokens", 0) * self.price[1]) / 1e6
+                with _LEDGER_LOCK:
+                    LEDGER.parent.mkdir(parents=True, exist_ok=True)
+                    with LEDGER.open("a") as f:
+                        f.write(json.dumps({"model": self.name, "usd": round(usd, 6), "in": u.get("prompt_tokens", 0),
+                                            "out": u.get("completion_tokens", 0)}) + "\n")
             text = r.json()["choices"][0]["message"]["content"] or ""
-            return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+            return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip(), seconds
         raise RuntimeError(f"{self.provider}/{self.name}: still rate-limited after retries")
 
 

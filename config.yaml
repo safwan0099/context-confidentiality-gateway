@@ -1,10 +1,17 @@
-# Free-tier stand-ins; summary.json records which models produced a result.
-# frontier/attacker: gemini-4-hydrogen is capped at 20 requests per day on the free tier,
-# so a full run needs a paid key or another provider here.
-frontier: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
-# local: an open-weight model small enough for one on-premise GPU.
-local: {provider: groq, name: openai/gpt-oss-20b, min_interval: 45, max_tokens: 1000}
-attacker: {provider: gemini, name: gemini-4-hydrogen, min_interval: 7}
-paths: [frontier_full, local_only, tokenise_only]
+# Model roles. summary.json records which models produced a result.
+# frontier: a hosted frontier model, outside the trust boundary. price is USD per million input/output tokens
+# and feeds the spend ledger (.cache/spend.jsonl); set CCG_BUDGET_USD to cap the total.
+frontier: {provider: aisa, name: gpt-6.2-sol, send_temperature: false, price: [2, 10],
+           extra: {reasoning_effort: low, max_completion_tokens: 2000}}
+# local: an open-weight model that fits one GPU, served on this machine by Ollama.
+local: {provider: ollama, name: "gpt-oss:20b", max_tokens: 1500, extra: {reasoning_effort: low}}
+# attacker: reads only outbound payloads and tries to recover the planted values.
+attacker: {provider: aisa, name: gpt-6.2-sol, send_temperature: false, price: [2, 10],
+           extra: {reasoning_effort: low, max_completion_tokens: 1500}}
+paths: [frontier_full, local_only, tokenise_only, plan_out]
 use_ner: true
-workers: 2
+workers: 4
+# free-tier alternative (rate-limited to about 40 full-contract calls per model per day):
+# frontier: {provider: groq, name: openai/gpt-oss-120b, min_interval: 40, max_tokens: 1200, extra: {reasoning_effort: low}}
+# local: {provider: groq, name: openai/gpt-oss-20b, min_interval: 40, max_tokens: 1200, extra: {reasoning_effort: low}}
+# attacker: {provider: groq, name: qwen/qwen3.8-27b, min_interval: 40, max_tokens: 800}

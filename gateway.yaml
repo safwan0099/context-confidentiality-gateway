@@ -1,0 +1,16 @@
+# Gateway configuration. Both upstreams speak the OpenAI chat API.
+upstreams:
+  # outside the trust boundary; a free-tier stand-in for a frontier model
+  external: {base_url: "https://api.groq.com/openai/v1", api_key_env: GROQ_API_KEY, model: openai/gpt-oss-120b}
+  # inside the trust boundary; point this at your own vLLM or Ollama server. The Groq URL here is a stand-in.
+  private: {base_url: "https://api.groq.com/openai/v1", api_key_env: GROQ_API_KEY, model: openai/gpt-oss-20b}
+policy:
+  default_route: private        # unlabelled or unknown data never leaves
+  secrets_route: private        # credentials found in a request force at least this route
+  labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
+  block_patterns: []            # regexes; a match refuses the request
+delegate: {max_task_chars: 1500}
+use_ner: true
+session_ttl_seconds: 3600
+audit_log: audit.jsonl
+# auth_token_env: CCG_TOKEN     # require this bearer token from clients

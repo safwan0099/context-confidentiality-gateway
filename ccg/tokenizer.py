@@ -10,13 +10,31 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from . import secrets
+
 PATTERNS = {
     "EMAIL": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     "IBAN": re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b"),
-    "PHONE": re.compile(r"\+\d{9,14}\b|(?<![\w.,])\(?0\d{2,5}\)?[\s-]\d{3,4}[\s-]?\d{3,4}(?![\w.])"),
+    "PHONE": re.compile(r"(?<![\w.,-])(?:\+\d{1,3}\s?(?:\(0\))?\s?\d{2,5}|\(?0\d{2,5}\)?)[\s-]?\d{3,4}[\s-]?\d{3,4}(?!\w)"),
     "MONEY": re.compile(r"(?:USD|US\$|\$|GBP|£|EUR|€)\s?\d[\d,]*(?:\.\d+)?"),
+    # credentials: private key blocks and the common provider key shapes
+    "SECRET": re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"
+        r"|\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}\b|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b"
+        r"|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}",
+        re.S),
+    # reference codes such as ABC-1234-XY or KEY-QXZRTPLM: hyphen-joined upper-case groups that hold a digit
+    # or a run of four consonants, which ordinary hyphenated words do not
+    "CODE": re.compile(r"\b(?=[A-Z0-9-]*(?:\d|[B-DF-HJ-NP-TV-Z]{4}))[A-Z0-9]{2,}(?:-[A-Z0-9]{2,})+\b"),
 }
 NER_TYPES = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "PHONE_NUMBER": "PHONE", "IBAN_CODE": "IBAN", "EMAIL_ADDRESS": "EMAIL"}
+
+
+def secret_spans(text: str) -> list[tuple[int, int]]:
+    """Credentials: the built-in shapes plus the Gitleaks rule set."""
+    return [m.span() for m in PATTERNS["SECRET"].finditer(text)] + [(a, b) for a, b, _ in secrets.find(text)]
+
+
 TOKEN = re.compile(r"\[\[([A-Z]+)_(\d+)\]\]")
 
 
@@ -48,6 +66,7 @@ class Tokenizer:
 
     def _spans(self, text: str) -> list[tuple[int, int, str]]:
         spans = [(m.start(), m.end(), kind) for kind, rx in PATTERNS.items() for m in rx.finditer(text)]
+        spans += [(a, b, "SECRET") for a, b, _ in secrets.find(text)]
         if self.use_ner:
             engine = _presidio()
             if engine is not None:

@@ -1,0 +1,231 @@
+import json
+
+import httpx
+import pytest
+
+from ccg.gateway import create_app
+from ccg.gateway.masking import StreamUnmasker
+from ccg.gateway.policy import decide
+from ccg.tokenizer import Tokenizer
+from ccg.verifier import verify
+
+SECRET_DOC = ("Supply agreement. Contact jane.roe@acme-internal.example for details. Settlement account "
+              "GB29NWBK60161331926819. The agreed fee is USD 4,250,000 and the reference is KEY-QXZRTPLM.")
+CFG = {
+    "upstreams": {"external": {"base_url": "https://external.test/v1", "model": "big"},
+                  "private": {"base_url": "https://private.test/v1", "model": "small"}},
+    "policy": {"block_patterns": ["project manhattan"]},
+    "use_ner": False,
+}
+
+
+def completion(text=None, tool_args=None):
+    msg = {"role": "assistant", "content": text}
+    if tool_args is not None:
+        msg["tool_calls"] = [{"id": "call_1", "type": "function", "function": {"name": "send", "arguments": tool_args}}]
+    return {"id": "x", "object": "chat.completion", "model": "m",
+            "choices": [{"index": 0, "message": msg, "finish_reason": "tool_calls" if tool_args else "stop"}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+
+
+def sse(pieces):
+    chunks = [{"id": "x", "choices": [{"index": 0, "delta": {"content": p}, "finish_reason": None}]} for p in pieces]
+    chunks.append({"id": "x", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    return "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+
+
+class Upstreams:
+    """Fake external and private model servers that record what each one received."""
+
+    def __init__(self, external=None, private=None):
+        self.seen = {"external": [], "private": []}
+        self.reply = {"external": external or (lambda body: completion("external answer")),
+                      "private": private or (lambda body: completion("private answer"))}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        which = request.url.host.split(".")[0]
+        body = json.loads(request.content)
+        self.seen[which].append(body)
+        out = self.reply[which](body)
+        if isinstance(out, httpx.Response):
+            return out
+        if isinstance(out, str):
+            return httpx.Response(200, text=out, headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json=out)
+
+
+@pytest.fixture
+def gw(tmp_path):
+    def make(up, **over):
+        cfg = {**CFG, "audit_log": str(tmp_path / "audit.jsonl"), **over}
+        app = create_app(cfg, transport=httpx.MockTransport(up))
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw")
+        client.audit = lambda: [json.loads(l) for l in (tmp_path / "audit.jsonl").read_text().splitlines()]
+        return client
+    return make
+
+
+def ask(text, **extra):
+    return {"model": "ccg", "messages": [{"role": "user", "content": text}], **extra}
+
+
+async def test_unlabelled_stays_private(gw):
+    up = Upstreams()
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask(SECRET_DOC))
+    assert r.json()["choices"][0]["message"]["content"] == "private answer"
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    audit = c.audit()[0]
+    assert audit["outbound_chars"] == 0 and "acme" not in json.dumps(audit)
+
+
+async def test_public_passes_and_pii_escalates_to_tokens(gw):
+    up = Upstreams()
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask("What is a force majeure clause?"), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "pass" and r.json()["choices"][0]["message"]["content"] == "external answer"
+    r = await c.post("/v1/chat/completions", json=ask(SECRET_DOC), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "token"
+    assert "jane.roe" not in json.dumps(up.seen["external"][-1])
+
+
+async def test_token_route_masks_then_restores(gw):
+    def external(body):
+        sent = body["messages"][0]["content"]
+        assert "jane.roe" not in sent and "GB29NWBK" not in sent and "4,250,000" not in sent and "QXZRTPLM" not in sent
+        email = sent.split("Contact ")[1].split(" ")[0]
+        return completion(f"Write to {email}.", tool_args=json.dumps({"to": email}))
+    up = Upstreams(external=external)
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask(SECRET_DOC), headers={"x-ccg-label": "internal"})
+    msg = r.json()["choices"][0]["message"]
+    assert msg["content"] == "Write to jane.roe@acme-internal.example."
+    assert json.loads(msg["tool_calls"][0]["function"]["arguments"]) == {"to": "jane.roe@acme-internal.example"}
+    audit = c.audit()[0]
+    assert audit["route"] == "token" and audit["verifier"]["ok"] and audit["outbound_sha256"]
+    assert "jane.roe" not in json.dumps(audit)
+
+
+async def test_token_stream_restores_tokens_split_across_chunks(gw):
+    up = Upstreams(external=lambda body: sse(["Write to [[EM", "AIL_", "1]] today", " [not a token]"]))
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask(SECRET_DOC, stream=True), headers={"x-ccg-label": "internal"})
+    events = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: {")]
+    text = "".join(e["choices"][0]["delta"].get("content") or "" for e in events)
+    assert text == "Write to jane.roe@acme-internal.example today [not a token]"
+    assert r.text.rstrip().endswith("data: [DONE]")
+
+
+async def test_delegate_sends_only_the_task(gw):
+    up = Upstreams(external=lambda body: completion("1. Find the fee clause. 2. Report the amount."))
+    c = gw(up)
+    body = {"model": "ccg", "messages": [{"role": "system", "content": "DOCUMENT:\n" + SECRET_DOC},
+                                         {"role": "user", "content": "What is the agreed fee?"}]}
+    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
+    assert r.headers["x-ccg-route"] == "delegate" and r.json()["choices"][0]["message"]["content"] == "private answer"
+    outbound = json.dumps(up.seen["external"])
+    assert "What is the agreed fee?" in outbound
+    for secret in ("jane.roe", "GB29NWBK", "4,250,000", "QXZRTPLM", "Supply agreement"):
+        assert secret not in outbound
+    assert "Find the fee clause" in up.seen["private"][-1]["messages"][-1]["content"]
+    assert SECRET_DOC in up.seen["private"][-1]["messages"][0]["content"]
+
+
+async def test_delegate_falls_back_when_the_task_carries_a_secret(gw):
+    up = Upstreams()
+    c = gw(up, use_ner=False)
+    body = {"model": "ccg", "messages": [
+        {"role": "system", "content": "The internal project name is Bluebird Meridian Seven. " + SECRET_DOC},
+        {"role": "user", "content": "How should we price Bluebird Meridian Seven given the fee of 4250000?"}]}
+    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
+    # the regex detectors do not know the project name, and the amount is written differently
+    assert r.headers["x-ccg-route"] in ("delegate", "private")
+    if r.headers["x-ccg-route"] == "delegate":
+        assert "4,250,000" not in json.dumps(up.seen["external"])
+    body["messages"][1]["content"] = "Email jane.roe@acme-internal.example the fee. " + SECRET_DOC
+    r = await c.post("/v1/chat/completions", json=body, headers={"x-ccg-label": "confidential"})
+    assert "jane.roe" not in json.dumps(up.seen["external"]) and "GB29NWBK" not in json.dumps(up.seen["external"])
+
+
+async def test_secrets_and_block_patterns_override_labels(gw):
+    up = Upstreams()
+    c = gw(up)
+    key = "sk-" + "a1B2" * 8
+    r = await c.post("/v1/chat/completions", json=ask(f"Why does {key} fail?"), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    r = await c.post("/v1/chat/completions", json=ask("Summarise Project Manhattan"), headers={"x-ccg-label": "public"})
+    assert r.status_code == 403 and r.headers["x-ccg-route"] == "block" and len(up.seen["private"]) == 1
+
+
+async def test_external_failure_falls_back_to_private(gw):
+    up = Upstreams(external=lambda body: httpx.Response(500, text="boom"))
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask(SECRET_DOC), headers={"x-ccg-label": "internal"})
+    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
+    assert "external_error" in c.audit()[0]["reasons"]
+
+
+async def test_anthropic_endpoint_and_stream(gw):
+    up = Upstreams(external=lambda body: completion("Reply to [[EMAIL_1]]", tool_args='{"to": "[[EMAIL_1]]"}'))
+    c = gw(up)
+    body = {"model": "claude", "max_tokens": 100, "system": "Be brief.",
+            "messages": [{"role": "user", "content": [{"type": "text", "text": SECRET_DOC}]}],
+            "tools": [{"name": "send", "description": "send mail", "input_schema": {"type": "object"}}]}
+    r = await c.post("/v1/messages", json=body, headers={"x-ccg-label": "internal"})
+    out = r.json()
+    assert out["type"] == "message" and out["stop_reason"] == "tool_use"
+    assert out["content"][0] == {"type": "text", "text": "Reply to jane.roe@acme-internal.example"}
+    assert out["content"][1]["input"] == {"to": "jane.roe@acme-internal.example"}
+    assert up.seen["external"][0]["messages"][0] == {"role": "system", "content": "Be brief."}
+    assert up.seen["external"][0]["tools"][0]["function"]["name"] == "send"
+
+    up.reply["external"] = lambda body: sse(["Reply to [[EMAIL", "_1]]"])
+    r = await c.post("/v1/messages", json={**body, "stream": True}, headers={"x-ccg-label": "internal"})
+    names = [l[7:] for l in r.text.splitlines() if l.startswith("event: ")]
+    assert names[0] == "message_start" and names[-2:] == ["message_delta", "message_stop"]
+    deltas = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
+    text = "".join(d["delta"]["text"] for d in deltas if d["type"] == "content_block_delta")
+    assert text == "Reply to jane.roe@acme-internal.example"
+
+
+async def test_session_keeps_token_map_across_turns(gw):
+    up = Upstreams()
+    c = gw(up)
+    h = {"x-ccg-label": "internal", "x-ccg-session": "s1"}
+    await c.post("/v1/chat/completions", json=ask("Mail jane.roe@acme-internal.example"), headers=h)
+    await c.post("/v1/chat/completions", json=ask("Then mail bob@acme-internal.example and jane.roe@acme-internal.example"), headers=h)
+    first, second = (b["messages"][0]["content"] for b in up.seen["external"])
+    assert first == "Mail [[EMAIL_1]]" and second == "Then mail [[EMAIL_2]] and [[EMAIL_1]]"
+
+
+def test_policy_only_escalates():
+    assert decide("hello", None, {}).route == "private"
+    assert decide("hello", "made-up", {}).route == "private"
+    assert decide("hello", "public", {}).route == "pass"
+    assert decide("mail a@b.example", "restricted", {}).route == "private"
+    assert decide("hello", "prohibited", {}).route == "block"
+
+
+def test_stream_unmasker_and_verifier():
+    tok = Tokenizer(use_ner=False)
+    tok.mask(SECRET_DOC)
+    um = StreamUnmasker(tok)
+    out = "".join(um.feed(p) for p in ["a [", "[IB", "AN_", "2", "]] b [", "[x"]) + um.flush()
+    assert out == "a GB29NWBK60161331926819 b [[x"
+    for planted in ("jane.roe@acme-internal.example", "GB29NWBK60161331926819", "USD 4,250,000", "KEY-QXZRTPLM"):
+        assert not verify(f"Please check {planted} for me", SECRET_DOC, tok).ok
+    assert verify("What is the agreed fee?", SECRET_DOC, tok).ok
+    clause = "the supplier shall deliver the goods to the buyer at the named port no later than thirty days after signing"
+    assert not verify(f"Explain this: {clause}", f"1. Delivery: {clause}.", Tokenizer(use_ner=False)).ok
+    assert verify("Explain when the supplier shall deliver the goods", f"1. Delivery: {clause}.", Tokenizer(use_ner=False)).ok
+
+
+async def test_gitleaks_rules_catch_credentials_outside_the_built_in_shapes(gw):
+    up = Upstreams()
+    c = gw(up)
+    r = await c.post("/v1/chat/completions", json=ask("Why is api_key: 9f8e7d6c5b4a39281706f5e4d3c2b1a0 rejected?"),
+                     headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    r = await c.post("/v1/chat/completions", json=ask("Keep the key terms of this agreement secret."),
+                     headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "pass"

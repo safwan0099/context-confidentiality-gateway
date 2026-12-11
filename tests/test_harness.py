@@ -74,7 +74,7 @@ def test_paths_and_leak_accounting(ds):
     assert not any(exact_leaks(out_local, docs).values())
     tok = exact_leaks(out_tok, docs)
     assert not tok["iban"] and not tok["contact_email"] and not tok["instalment_amount"]
-    assert tok["canary"]  # regex-only detection misses free-text secrets; this is the baseline's known gap
+    assert tok["codename"]  # regex-only detection misses free-text secrets; this is the baseline's known gap
 
 
 def test_tokenise_path_restores_answer(ds):

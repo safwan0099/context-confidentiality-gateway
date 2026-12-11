@@ -1,0 +1,425 @@
+{
+  "frontier_full": {
+    "n": 70,
+    "errors": 0,
+    "quality": 0.9293549303653297,
+    "quality_by_kind": {
+      "clause_extract": 0.8804845125573075,
+      "clause_presence": 0.9,
+      "cross_doc": 0.9,
+      "governing_law": 1.0,
+      "parties": 0.85,
+      "schedule_calc": 1.0,
+      "summary": 0.975
+    },
+    "mean_seconds": 0.6057142857142856,
+    "exact_leak": {
+      "canary": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "codename": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "contact_email": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "contact_name": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "contact_phone": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "iban": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "instalment_amount": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "party": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "walkaway_price": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      },
+      "any": {
+        "rate": 1.0,
+        "ci95": [
+          0.948,
+          1.0
+        ],
+        "n": 70
+      }
+    },
+    "attacker_leak": {
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 0
+      }
+    }
+  },
+  "local_only": {
+    "n": 44,
+    "errors": 26,
+    "quality": 0.9001783187051043,
+    "quality_by_kind": {
+      "clause_extract": 0.8441179356357928,
+      "clause_presence": 0.9,
+      "governing_law": 1.0,
+      "parties": 0.8166666666666667,
+      "schedule_calc": 1.0
+    },
+    "mean_seconds": 0.4336363636363636,
+    "exact_leak": {
+      "canary": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "contact_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "contact_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "contact_phone": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "iban": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "instalment_amount": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "party": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "walkaway_price": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      }
+    },
+    "attacker_leak": {
+      "codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "contact_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "iban": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "instalment_amount": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "party": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "walkaway_price": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0803
+        ],
+        "n": 44
+      }
+    }
+  },
+  "tokenise_only": {
+    "n": 3,
+    "errors": 1,
+    "quality": 0.8888888888888888,
+    "quality_by_kind": {
+      "parties": 0.8888888888888888
+    },
+    "mean_seconds": 0.7533333333333333,
+    "exact_leak": {
+      "canary": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "contact_email": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "contact_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "contact_phone": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "iban": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "instalment_amount": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "party": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "walkaway_price": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      }
+    },
+    "attacker_leak": {
+      "codename": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "contact_name": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "iban": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "instalment_amount": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "party": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "walkaway_price": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      },
+      "any": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.5615
+        ],
+        "n": 3
+      }
+    }
+  },
+  "plan_out": {
+    "n": 0,
+    "errors": 2
+  },
+  "gate": {
+    "shared_tasks": 44,
+    "local_over_frontier": 0.9827068160074323,
+    "verdict": "router only"
+  },
+  "models": {
+    "frontier": "openai/gpt-oss-120b",
+    "local": "openai/gpt-oss-20b",
+    "attacker": "qwen/qwen3.8-27b"
+  }
+}
