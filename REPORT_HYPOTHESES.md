@@ -147,7 +147,8 @@ Code review, 88 held-out tasks:
 Added after the held-out run, so it was designed with that leak in view. Before sending, the path looks for
 real values still readable in the stand-in text: every value the stand-in map knows, and every name a local
 model reads in the stand-in documents that also stands in the real ones. Each survivor is given a stand-in on
-the spot; if one still remains, the local model answers and nothing is sent. The `surrogate` path itself is
+the spot; if one still remains, or the reader's reply cannot be read, the local model answers and nothing is
+sent. The `surrogate` path itself is
 unchanged.
 
 Contract review, the same 70 held-out tasks. 67 completed; the spend cap stopped the last three
@@ -157,12 +158,19 @@ Contract review, the same 70 held-out tasks. 67 completed; the spend cap stopped
 |---|---|---|---|
 | Local model only | 92.0% | 0% | 0% |
 | Stand-ins, program-out | 93.1% | 9.0% (6) | 7.5% (5) |
-| Stand-ins, program-out, checked | 93.1% | 0% | 0% |
+| Stand-ins, program-out, checked | 92.9% | 0% | 0% |
 
-- The check found a survivor in 33 of 67 tasks, swapped it in 32 and kept one task local. Quality is unchanged.
+- Of the 67 tasks, 41 were sent and 26 stayed local. In 25 of those 26 the local reader returned an empty
+  reply (four contracts, in single-document and summary tasks), so the text could not be checked and the path
+  fails closed; in one a survivor could not be swapped. Of the 41 sent, 30 had a survivor swapped first.
+- A first version of the check ignored an empty reader reply and sent the text on the known-value check alone.
+  It scored 93.1% with no leak on the same 67 tasks, sending 66. The table is the fail-closed version, rescored
+  from cached model replies with no new calls.
 - It removes the measured leak, including the six leaking tasks on `c058` that are among the 67. Zero in 67
   bounds the rate at about 5% (95%), and the leak it removes is the one it was built after seeing, so this is
   not an independent confirmation.
+- With 39% of tasks kept local the quality is close to the local model's, as expected. The empty replies are
+  most likely the reader's output limit being used up before it answers; a larger limit was not tested.
 - Not run: the three remaining cross-document tasks, the first 70 contract tasks, and the code tasks.
 - It adds one local read per document sent.
 

@@ -164,3 +164,11 @@ def test_a_survivor_that_cannot_be_swapped_keeps_the_request_local(monkeypatch):
     monkeypatch.setattr(Surrogate, "_standin", lambda self, kind, value: value)
     answer, outbound, meta = paths.surrogate_checked(task, docs, Fake("never"), local, use_ner=False)
     assert (answer, outbound, meta["route"]) == ("local", [], "private")
+
+
+def test_an_unreadable_reader_reply_keeps_the_request_local():
+    docs = {"c1": {"text": "This deal is made by Brown Partners Ltd (Carrier)."}}
+    task = {"contracts": ["c1"], "question": "Who made the deal?"}
+    local = Fake(lambda sent: '["Brown Partners' if "List every name" in sent else "local")
+    answer, outbound, meta = paths.surrogate_checked(task, docs, Fake("never"), local, use_ner=False)
+    assert (answer, outbound, meta["route"]) == ("local", [], "private")

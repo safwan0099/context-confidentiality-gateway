@@ -210,18 +210,18 @@ TEXT:
 ROLE = re.compile(r"(the )?(agreement|party|parties|company|schedule|exhibit|section|article)\b", re.I)
 
 
-def _survivors(sur: Surrogate, docs: list[str], masked_docs: list[str], masked: str, reader) -> list[str]:
+def _survivors(sur: Surrogate, docs: list[str], masked_docs: list[str], masked: str, reader) -> list[str] | None:
     """Real values still readable in the text about to leave: values the stand-in map knows, and names a local
-    model reads in the stand-in documents that also stand in the real ones."""
+    model reads in the stand-in documents that also stand in the real ones. None if that model's reply is unreadable."""
     real_text = "\n".join(docs)
     found = {v for v, s in sur.fake.items() if s != v and len(v) >= 4}
     for doc in masked_docs:
         raw = reader.chat([{"role": "user", "content": READ_PROMPT + doc}])
         m = re.search(r"\[.*\]", raw, re.S)
         try:
-            items = json.loads(m.group(0)) if m else []
-        except json.JSONDecodeError:
-            items = []
+            items = json.loads(m.group(0))
+        except (AttributeError, json.JSONDecodeError):
+            return None  # the reader's reply cannot be read, so the text has not been checked
         for item in items:
             item = str(item).strip().strip("\"'")
             if len(item.split()) >= 2 and item[:1].isupper() and item in real_text and item not in sur.real \
@@ -245,6 +245,8 @@ def surrogate_checked(task, contracts, frontier, local, use_ner=True, **_):
     note = SURROGATE_NOTE.format(unit=WORKFLOWS[_workflow[0]][1].lower(), hint=SURROGATE_HINT[_workflow[0]])
     masked = sur.mask(prompt(task, contracts))
     left = _survivors(sur, docs, [sur.mask(d) for d in docs], masked, local)
+    if left is None:
+        return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "private", "survivors": None}
     for value in left:
         standin = sur._standin("ORG" if value not in sur.fake else "", value)
         if standin != value:
