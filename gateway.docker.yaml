@@ -1,0 +1,20 @@
+# Gateway configuration for docker compose: the private model runs in the ollama container.
+upstreams:
+  # outside the trust boundary: any OpenAI-compatible provider
+  external: {base_url: "https://api.openai.com/v1", api_key_env: EXTERNAL_API_KEY, model: gpt-6.2-sol}
+  # inside the trust boundary: never leaves the compose network
+  # legacy_params: send max_completion_tokens as max_tokens and drop tools when tool_choice is "none",
+  # because Ollama ignores both. It cannot force a tool call, so tool_choice "required" is best-effort.
+  private: {base_url: "http://ollama:11434/v1", model: "gpt-oss:20b", legacy_params: true}
+policy:
+  default_route: private
+  secrets_route: private
+  labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
+  block_patterns: []
+use_ner: true
+session_ttl_seconds: 3600
+audit_log: /audit/audit.jsonl
+auth_token_env: CCG_TOKEN
+# auto_label: when a request carries no label, the private model picks one of these. Anything else,
+# a failed call, or a request longer than max_chars keeps the default route. Off by default.
+# auto_label: {enabled: true, labels: [internal, restricted, prohibited], max_chars: 12000}

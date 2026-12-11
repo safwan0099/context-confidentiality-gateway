@@ -1,0 +1,7 @@
+# Finance work. Tokenisation masks amounts, which breaks calculations, so figures stay private.
+labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
+escalate:
+  - {pattern: 'material non-public|inside(r)? information|MNPI|embargoed', route: private}
+  - {pattern: 'board pack|management accounts|forecast|EBITDA|budget variance|cap(italisation)? table', route: private}
+  - {pattern: '\b(?:\d[ -]?){13,19}\b', route: private}   # payment card or long account numbers
+  - {pattern: 'payroll|salary review|bonus pool', route: private}

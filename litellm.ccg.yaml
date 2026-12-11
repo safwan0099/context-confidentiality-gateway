@@ -1,0 +1,8 @@
+# Read by ccg.litellm_plugin through $CCG_CONFIG.
+private_model: private            # a model_name from the LiteLLM model_list, inside your trust boundary
+use_ner: true                     # true (Presidio), "gliner", or false
+audit_log: audit.jsonl
+session_ttl_seconds: 3600
+policy:
+  default_route: private
+  labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}

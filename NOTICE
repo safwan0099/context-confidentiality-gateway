@@ -1,0 +1,14 @@
+Context Confidentiality Gateway
+Copyright 2026 Safwan Amir
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material:
+
+- data/contracts.jsonl and data/tasks.jsonl are derived from CUAD v1
+  (The Atticus Project, https://www.atticusprojectai.org/cuad), licensed
+  CC BY 4.0. Party names and commercial terms were replaced with synthetic
+  values and canary strings were added.
+- ccg/rules/gitleaks.toml is the default rule set of Gitleaks
+  (https://github.com/gitleaks/gitleaks), MIT licence, reproduced in
+  ccg/rules/GITLEAKS_LICENSE.

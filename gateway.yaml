@@ -1,0 +1,18 @@
+# Gateway configuration. Both upstreams speak the OpenAI chat API.
+upstreams:
+  # outside the trust boundary; a free-tier stand-in for a frontier model
+  external: {base_url: "https://api.groq.com/openai/v1", api_key_env: GROQ_API_KEY, model: openai/gpt-oss-120b}
+  # inside the trust boundary; point this at your own vLLM or Ollama server. The Groq URL here is a stand-in.
+  private: {base_url: "https://api.groq.com/openai/v1", api_key_env: GROQ_API_KEY, model: openai/gpt-oss-20b}
+policy:
+  default_route: private        # unlabelled or unknown data never leaves
+  secrets_route: private        # credentials found in a request force at least this route
+  labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
+  block_patterns: []            # regexes; a match refuses the request
+use_ner: true   # true: Presidio with spaCy; gliner: GLiNER (pip install ".[gliner]"); false: patterns only
+session_ttl_seconds: 3600
+audit_log: audit.jsonl
+# auth_token_env: CCG_TOKEN     # require a bearer token from clients; comma-separate one per caller
+# auto_label: when a request carries no label, the private model picks one of these. Anything else,
+# a failed call, or a request longer than max_chars keeps the default route. Off by default.
+# auto_label: {enabled: true, labels: [internal, restricted, prohibited], max_chars: 12000}
