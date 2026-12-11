@@ -134,9 +134,10 @@ class Gateway:
         stream = bool(body.get("stream"))
         all_text = "\n\n".join(texts(body))
         auto = None
-        if (label is None and self.cfg.get("auto_label", {}).get("enabled")
-                and decide(all_text, None, self.policy).route != "block"  # blocked text reaches no model
-                and not has_media(body)):  # the labeller cannot see images, so they keep the default route
+        labelling = label is None and self.cfg.get("auto_label", {}).get("enabled")
+        media = labelling and has_media(body)  # the labeller cannot see images
+        # text that a rule blocks reaches no model; the default route is left out so only rules count
+        if labelling and not media and decide(all_text, None, {**self.policy, "default_route": "pass"}).route != "block":
             label = auto = await self.classify(all_text)
         decision = decide(all_text, label, self.policy)
         if auto:

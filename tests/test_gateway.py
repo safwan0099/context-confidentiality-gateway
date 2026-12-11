@@ -380,3 +380,10 @@ async def test_code_preset_matches_only_internal_hosts(gw, text, route):
     r = await gw(Upstreams(), policy={"preset": "code"}).post(
         "/v1/chat/completions", json=ask(text), headers={"x-ccg-label": "public"})
     assert r.headers["x-ccg-route"] == route
+
+
+async def test_auto_label_still_runs_when_the_default_route_is_block(gw):
+    up = Upstreams(private=labeller("restricted"))
+    c = gw(up, auto_label={"enabled": True}, policy={"default_route": "block"})
+    r = await c.post("/v1/chat/completions", json=ask("hello"))
+    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
