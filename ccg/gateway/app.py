@@ -134,7 +134,8 @@ class Gateway:
         stream = bool(body.get("stream"))
         all_text = "\n\n".join(texts(body))
         auto = None
-        if label is None and self.cfg.get("auto_label", {}).get("enabled"):
+        if (label is None and self.cfg.get("auto_label", {}).get("enabled")
+                and decide(all_text, None, self.policy).route != "block"):  # blocked text reaches no model
             label = auto = await self.classify(all_text)
         decision = decide(all_text, label, self.policy)
         if auto:

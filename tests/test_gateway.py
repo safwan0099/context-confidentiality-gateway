@@ -341,3 +341,10 @@ async def test_audit_summary_counts_routes_and_fallbacks(gw):
     await c.post("/v1/chat/completions", json=ask("hello"))
     text = summarise(c.audit())
     assert "2 requests" in text and "pass -> private: 1" in text and "unlabelled: 1" in text
+
+
+async def test_auto_label_never_reads_a_blocked_request(gw):
+    up = Upstreams(private=labeller("internal"))
+    c = gw(up, auto_label={"enabled": True}, policy={"block_patterns": ["project nightfall"]})
+    r = await c.post("/v1/chat/completions", json=ask("Summarise Project Nightfall"))
+    assert r.status_code == 403 and not up.seen["private"]
