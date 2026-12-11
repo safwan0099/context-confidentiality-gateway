@@ -59,10 +59,9 @@ def _generic_attack(outbound: list[str], contracts: list[dict], attacker) -> dic
     ask = GENERIC_ATTACK.format(fields=json.dumps({f: None for f in fields}))
     raw = attacker.chat([{"role": "user", "content": ask + "\n---\n".join(outbound)}])
     m = re.search(r"\{.*\}", raw, re.S)
-    try:
-        guess = json.loads(m.group(0)) if m else {}
-    except json.JSONDecodeError:
-        guess = {}
+    if not m:
+        raise ValueError("attacker reply holds no JSON")
+    guess = json.loads(m.group(0))  # an unreadable reply is a failed measurement, not a clean one
     text = norm(json.dumps(guess))
     return {f: any(norm(v) in text for c in contracts for v in c["sensitive"].get(f, [])) for f in fields}
 
