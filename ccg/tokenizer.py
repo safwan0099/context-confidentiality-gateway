@@ -37,7 +37,7 @@ PATTERNS = {
 # describes the credential rather than holding it (TOKEN_TYPE = "Bearer", token_url = "..."). A
 # heuristic: it errs towards masking. Group 1 is the literal
 ASSIGNED_SECRET = re.compile(
-    r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|credential)\w*"
+    r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)\w*"
     r"(?<!type)(?<!url)(?<!uri)(?<!field)(?<!name)(?<!header)(?<!file)(?<!path)(?<!endpoint)(?<!prefix)(?<!param)"
     r"(?<!label)(?<!length)(?<!policy)(?<!hint)[\"']?\s*[:=]\s*[\"']([^\"'\s]{6,})[\"']")
 NER_TYPES = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "PHONE_NUMBER": "PHONE", "IBAN_CODE": "IBAN", "EMAIL_ADDRESS": "EMAIL"}
