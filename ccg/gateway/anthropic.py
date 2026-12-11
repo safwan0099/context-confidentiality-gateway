@@ -22,18 +22,24 @@ def to_openai(body: dict) -> dict:
         if isinstance(content, str):
             messages.append({"role": m["role"], "content": content})
             continue
-        text, calls, results = [], [], []
+        text, calls, results, images = [], [], [], []
         for b in content or []:
             if b.get("type") == "text":
                 text.append(b["text"])
+            elif b.get("type") == "image":
+                src = b.get("source") or {}
+                url = src.get("url") or f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
+                images.append({"type": "image_url", "image_url": {"url": url}})
             elif b.get("type") == "tool_use":
                 calls.append({"id": b["id"], "type": "function",
                               "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}})
             elif b.get("type") == "tool_result":
                 results.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": _text(b.get("content"))})
         messages += results  # tool results must directly follow the assistant turn that asked for them
-        if text or calls:
+        if text or calls or images:
             msg = {"role": m["role"], "content": "\n".join(text) if text else None}
+            if images:
+                msg["content"] = ([{"type": "text", "text": "\n".join(text)}] if text else []) + images
             if calls:
                 msg["tool_calls"] = calls
             messages.append(msg)
