@@ -496,6 +496,33 @@ async def test_a_secret_in_a_response_schema_keeps_the_request_private(gw):
     assert not up.seen["external"]
 
 
+def test_a_value_is_masked_in_earlier_texts_and_tool_identifiers_are_kept():
+    tok = Tokenizer(use_ner=False)
+    tok._token("PERSON", "Bash")   # as if the name detector had flagged the words
+    tok._token("PERSON", "max")
+    tool = {"type": "function", "function": {"name": "Bash", "description": "Run it. Mail ops@acme.com", "parameters": {
+        "type": "object", "properties": {"effort": {"enum": ["low", "max"], "description": "Ask jane.doe@acme.com"}}}}}
+    body = {"messages": [{"role": "system", "content": "Use Bash. Owner: Dana Whitfield-Okoro. The maximum is 3."},
+                         {"role": "user", "content": "Dana Whitfield-Okoro <dana@acme.com> asked."}], "tools": [tool]}
+    tok._token("PERSON", "Dana Whitfield-Okoro")
+    masked = mask_request(body, tok)
+    system, user = (m["content"] for m in masked["messages"])
+    assert "Dana" not in system + user and "Use Bash" in system and "maximum" in system
+    fn = masked["tools"][0]["function"]
+    assert "acme.com" not in json.dumps(fn) and fn["name"] == "Bash"
+    assert verify("\n".join(texts(masked)), "", tok).ok
+
+
+def test_a_value_found_late_is_masked_where_it_appeared_earlier(monkeypatch):
+    tok = Tokenizer(use_ner=False)
+    monkeypatch.setattr(Tokenizer, "_spans", lambda self, t: [(t.index("Dana Okoro"), t.index("Dana Okoro") + 10, "PERSON")]
+                        if t.startswith("Contact") else [])
+    body = {"messages": [{"role": "system", "content": "Notes on Dana Okoro."},
+                         {"role": "user", "content": "Contact Dana Okoro today."}]}
+    masked = mask_request(body, tok)
+    assert [m["content"] for m in masked["messages"]] == ["Notes on [[PERSON_1]].", "Contact [[PERSON_1]] today."]
+
+
 def test_custom_tool_calls_are_masked_and_restored():
     tok = Tokenizer(use_ner=False)
     call = {"id": "c1", "type": "custom", "custom": {"name": "shell", "input": "mail jane.doe@acme.com"}}

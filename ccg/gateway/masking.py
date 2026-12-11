@@ -67,13 +67,53 @@ def map_texts(body: dict, fn) -> dict:
                 holder[key] = fn(holder[key])
     for t in body.get("tools") or []:
         f = t.get("function") if isinstance(t, dict) else None
-        if isinstance(f, dict) and isinstance(f.get("description"), str):
-            f["description"] = fn(f["description"])
+        if isinstance(f, dict):
+            _descriptions(f, fn)
     return body
 
 
+def _descriptions(node, fn) -> None:
+    """Apply `fn` to every description in a tool definition, including those of its parameters."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "description" and isinstance(v, str):
+                node[k] = fn(v)
+            else:
+                _descriptions(v, fn)
+    elif isinstance(node, list):
+        for v in node:
+            _descriptions(v, fn)
+
+
+def _identifiers(body: dict) -> set[str]:
+    """Tool names, parameter names and the fixed values a parameter allows. They cannot be masked without breaking the call, and the client application
+    defines them, so a detector hit on one is not treated as a private value."""
+    out = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "properties" and isinstance(v, dict):
+                    out.update(map(str, v))
+                elif k == "enum" and isinstance(v, list):
+                    out.update(x for x in v if isinstance(x, str))
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for t in body.get("tools") or []:
+        f = t.get("function") if isinstance(t, dict) else None
+        if isinstance(f, dict):
+            out.add(str(f.get("name")))
+            walk(f.get("parameters"))
+    return out
+
+
 def mask_request(body: dict, tok: Tokenizer) -> dict:
-    return map_texts(body, tok.mask)
+    tok.keep |= _identifiers(body)
+    # the second pass masks a value in the texts that came before the one where it was first detected
+    return map_texts(map_texts(body, tok.mask), tok.sweep)
 
 
 def _restore(tok: Tokenizer, in_json: bool):

@@ -165,7 +165,8 @@ class Gateway:
                 sent(all_text)
                 try:
                     result = await self.upstream("external", body, stream)
-                except (UpstreamError, httpx.HTTPError):
+                except (UpstreamError, httpx.HTTPError) as e:
+                    record["external_error"] = str(e) or type(e).__name__
                     result = await private("external_error")
             elif decision.route == "token":
                 result = await self._token(body, stream, session, record, sent, private)
@@ -201,7 +202,8 @@ class Gateway:
         try:
             sent(payload)
             result = await self.upstream("external", masked, stream)
-        except (UpstreamError, httpx.HTTPError):
+        except (UpstreamError, httpx.HTTPError) as e:
+            record["external_error"] = str(e) or type(e).__name__  # status only, never the response body
             return await private("external_error")
         if stream:
             return unmask_stream(result, tok)

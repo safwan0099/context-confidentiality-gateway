@@ -14,7 +14,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from .tokenizer import PATTERNS, TOKEN, Tokenizer, secret_spans
+from .tokenizer import PATTERNS, TOKEN, Tokenizer, secret_spans, whole
 
 SHINGLE = 12  # consecutive shared words that count as quoting the source
 JUDGE_PROMPT = """List every specific value that appears in the TEXT below: company names, person names,
@@ -48,7 +48,7 @@ def verify(payload: str, private: str, tok: Tokenizer, judge=None) -> Verdict:
     v = Verdict()
     visible = TOKEN.sub(" ", payload)
     for value, token in tok.forward.items():
-        if len(value) >= 3 and value in visible:
+        if len(value) >= 3 and value not in tok.keep and whole(value).search(visible):
             v.fail("known_value", token.strip("[]").rsplit("_", 1)[0], value)
     for kind in ("EMAIL", "IBAN"):
         for m in PATTERNS[kind].finditer(visible):

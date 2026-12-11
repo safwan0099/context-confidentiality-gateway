@@ -79,7 +79,25 @@ client.messages.create(model="ccg", max_tokens=500, messages=[...], extra_header
 ```
 
 Tools that read `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` can be pointed at the gateway the
-same way; none has been tested yet.
+same way. Claude Code (2.1) is the one tested:
+
+```bash
+export ANTHROPIC_BASE_URL=http://localhost:8080 ANTHROPIC_AUTH_TOKEN=$CCG_TOKEN
+export ANTHROPIC_CUSTOM_HEADERS="x-ccg-label: internal" CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+claude
+```
+
+In that test (one task, token route, Claude Sonnet as the external model) it read a file, the
+external model saw placeholders for the name and email in it, and the file it wrote held the real
+email. Three things to know:
+
+- The external model must accept function tools on `/chat/completions`. A refusal shows up as a
+  fallback with `external_error` in the audit log.
+- The name detector also masks ordinary words in Claude Code's own instructions, about 50 of
+  them such as `GitHub` and `API`. They are restored in replies, but the external model reads
+  placeholders in their place, which may cost quality. `use_ner: false` avoids it and masks no names.
+- Tool names, parameter names and enum values are never masked, since the call would break; a
+  detected value that is one of them is left as is.
 
 ### LiteLLM plugin
 

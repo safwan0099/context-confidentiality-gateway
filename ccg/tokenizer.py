@@ -89,12 +89,19 @@ def _gliner_spans(text: str) -> list[tuple[int, int, str]]:
     return [(a + e["start"], a + e["end"], GLINER_LABELS[e["label"]]) for (a, _), ents in zip(bounds, found) for e in ents]
 
 
+@lru_cache(maxsize=4096)
+def whole(value: str) -> re.Pattern:
+    """`value` where it is not part of a longer word, so a short value does not match inside ordinary words."""
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])")
+
+
 @dataclass
 class Tokenizer:
     """Session-scoped: the same value always maps to the same token, and the map never leaves."""
     use_ner: bool | str = True  # True: Presidio with spaCy; "gliner": GLiNER; False: patterns only
     forward: dict = field(default_factory=dict)
     reverse: dict = field(default_factory=dict)
+    keep: set = field(default_factory=set)  # strings never tokenised, such as the names of the caller's tools
 
     def _token(self, kind: str, value: str) -> str:
         if value not in self.forward:
@@ -124,17 +131,25 @@ class Tokenizer:
         return out
 
     def mask(self, text: str) -> str:
-        # values already known in this session are masked wherever they recur
-        for value in sorted(self.forward, key=len, reverse=True):
-            text = text.replace(value, self.forward[value])
+        text = self.sweep(text)
         parts, pos = [], 0
         for start, end, kind in self._spans(text):
-            if TOKEN.search(text[max(0, start - 2):end + 2]):
+            if TOKEN.search(text[max(0, start - 2):end + 2]) or text[start:end] in self.keep:
                 continue
             parts.append(text[pos:start])
             parts.append(self._token(kind, text[start:end]))
             pos = end
         parts.append(text[pos:])
+        return "".join(parts)
+
+    def sweep(self, text: str) -> str:
+        """Mask the values already known in this session wherever they recur as whole words."""
+        known = sorted((v for v in self.forward if v not in self.keep), key=len, reverse=True)
+        parts = re.split(r"(\[\[[A-Z]+_\d+\]\])", text)  # odd parts are tokens already placed
+        for i in range(0, len(parts), 2):
+            for value in known:
+                if value in parts[i]:
+                    parts[i] = whole(value).sub(lambda _: self.forward[value], parts[i])
         return "".join(parts)
 
     def unmask(self, text: str) -> str:
