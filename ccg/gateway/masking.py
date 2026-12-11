@@ -23,7 +23,19 @@ def texts(body: dict) -> list[str]:
         out += [tc["function"].get("arguments") or "" for tc in m.get("tool_calls") or []]
     # tool definitions leave with the request too, so policy and verifier must see them
     out += [json.dumps(t, sort_keys=True) for t in body.get("tools") or []]
+    out += _strings(body.get("response_format"))  # a response schema leaves too
     return out
+
+
+def _strings(node) -> list[str]:
+    """Keys and string values of a JSON structure, unescaped so the detectors read them as written."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        return [s for k, v in node.items() for s in [str(k), *_strings(v)]]
+    if isinstance(node, list):
+        return [s for v in node for s in _strings(v)]
+    return []
 
 
 def has_media(body: dict) -> bool:

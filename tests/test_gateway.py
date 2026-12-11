@@ -484,6 +484,15 @@ def test_code_attacker_matches_numbers_and_rejects_unreadable_replies():
         attacker_leaks(["x"], docs, Attacker('{"margin_coefficient": 1.15'))
 
 
+async def test_a_secret_in_a_response_schema_keeps_the_request_private(gw):
+    up = Upstreams()
+    body = {**ask("Fill the form"), "response_format": {"type": "json_schema", "json_schema": {
+        "name": "f", "schema": {"description": 'DB_PASSWORD = "s%hBXjFcRXL4uTML"'}}}}
+    r = await gw(up).post("/v1/chat/completions", json=body, headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "private"
+    assert not up.seen["external"]
+
+
 def test_code_detectors_mask_hosts_and_assigned_credentials_but_not_code():
     tok = Tokenizer(use_ner=False)
     src = ('DB_HOST = "pricing-db-68.eu.acme.internal"\nDB_PASSWORD = "s%hBXjFcRXL4uTML"\nurl = "http://wiki.corp/x"\n'
