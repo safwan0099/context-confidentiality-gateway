@@ -369,3 +369,14 @@ async def test_auto_label_survives_a_reply_that_is_not_json(gw):
     up = Upstreams(private=private)
     r = await gw(up, auto_label={"enabled": True}).post("/v1/chat/completions", json=ask("hello"))
     assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
+
+
+@pytest.mark.parametrize("text,route", [
+    ("ping 8.10.12.14", "pass"), ("see www.local.com", "pass"), ("version 110.4.5.6", "pass"),
+    ("ping 10.2.3.4", "private"), ("ssh 192.168.1.20.", "private"), ("host db01.corp. is down", "private"),
+    ("curl http://build.eu.internal/x", "private"),
+])
+async def test_code_preset_matches_only_internal_hosts(gw, text, route):
+    r = await gw(Upstreams(), policy={"preset": "code"}).post(
+        "/v1/chat/completions", json=ask(text), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == route

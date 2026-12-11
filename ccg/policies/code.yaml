@@ -2,6 +2,6 @@
 labels: {public: pass, internal: token, confidential: private, restricted: private, prohibited: block}
 escalate:
   - {pattern: '-----BEGIN [A-Z ]*PRIVATE KEY-----', route: private}
-  - {pattern: '\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b', route: private}   # internal addresses
-  - {pattern: '[\w.-]+\.(?:internal|corp|local|lan)\b', route: private}   # internal hostnames
+  - {pattern: '(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?!\.?\d)', route: private}   # internal addresses
+  - {pattern: '[\w-]\.(?:internal|corp|local|lan)\b(?!\.?[\w-])', route: private}   # internal hostnames
   - {pattern: 'proprietary|do not distribute|company confidential|trade secret', route: private}
