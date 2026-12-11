@@ -23,6 +23,7 @@ PROVIDERS = {
 # every paid call appends its cost here; a call is refused once the total reaches CCG_BUDGET_USD
 LEDGER = Path(".cache/spend.jsonl")
 _LEDGER_LOCK = threading.Lock()
+_RESERVED = [0.0]  # USD held by calls in flight
 
 
 def spent() -> float:
@@ -70,6 +71,7 @@ class Model:
     def chat(self, messages: list[dict], temperature: float = 0.0, outbound: list | None = None) -> str:
         if self.external and outbound is not None:
             outbound.append("\n\n".join(m["content"] for m in messages))
+            METER.sent = getattr(METER, "sent", []) + [outbound[-1]]
         path = self.cache_dir / (self._key(messages, temperature) + ".json")
         if path.exists():
             hit = json.loads(path.read_text())
@@ -98,10 +100,22 @@ class Model:
                     time.sleep(wait)
                 self._last = time.time()
             budget = float(os.environ.get("CCG_BUDGET_USD", "0"))
-            if self.price and budget and spent() >= budget:
-                raise BudgetExhausted(f"spend cap of ${budget:.2f} reached")
+            # reserve a worst-case cost for this call so concurrent workers cannot overshoot the cap together
+            hold = 0.0
+            if self.price and budget:
+                chars = sum(len(m["content"]) for m in messages)
+                out_cap = self.max_tokens or self.extra.get("max_completion_tokens") or 4000
+                hold = (chars / 3 * self.price[0] + out_cap * self.price[1]) / 1e6
+                with _LEDGER_LOCK:
+                    if spent() + _RESERVED[0] + hold > budget:
+                        raise BudgetExhausted(f"spend cap of ${budget:.2f} reached")
+                    _RESERVED[0] += hold
             t0 = time.time()
-            r = httpx.post(f"{base}/chat/completions", headers=headers, json=body, timeout=600)
+            try:
+                r = httpx.post(f"{base}/chat/completions", headers=headers, json=body, timeout=600)
+            finally:
+                with _LEDGER_LOCK:
+                    _RESERVED[0] -= hold
             seconds = time.time() - t0
             if r.status_code == 429 and "per day" in r.text.lower():
                 raise QuotaExhausted(f"{self.provider}/{self.name}: daily quota exhausted")
@@ -136,4 +150,5 @@ class FakeModel:
     def chat(self, messages, temperature: float = 0.0, outbound: list | None = None) -> str:
         if self.external and outbound is not None:
             outbound.append("\n\n".join(m["content"] for m in messages))
+            METER.sent = getattr(METER, "sent", []) + [outbound[-1]]
         return self.reply(messages) if callable(self.reply) else self.reply

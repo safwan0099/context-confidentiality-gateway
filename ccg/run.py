@@ -35,19 +35,26 @@ def stratified(tasks: list[dict], limit: int) -> list[dict]:
     by_kind = defaultdict(list)
     for t in tasks:
         by_kind[t["kind"]].append(t)
-    per = max(1, limit // len(by_kind))
-    return [ts[i * len(ts) // min(per, len(ts))] for ts in by_kind.values() for i in range(min(per, len(ts)))]
+    quota = {k: 0 for k in by_kind}
+    left = min(limit, len(tasks))
+    while left:  # deal slots round-robin, skipping kinds that have run out
+        for k in quota:
+            if left and quota[k] < len(by_kind[k]):
+                quota[k] += 1
+                left -= 1
+    return [ts[i * len(ts) // quota[k]] for k, ts in by_kind.items() for i in range(quota[k])]
 
 
 def run_one(task, path_name, contracts, frontier, local, attacker, opts):
-    METER.seconds = 0.0
+    METER.seconds, METER.sent = 0.0, []
     meta: dict = {}
     try:
         answer, outbound, *rest = PATHS[path_name](task, contracts, frontier, local, **opts)
         meta = rest[0] if rest else {}
         error = None
     except Exception as e:  # a failed call is a failed task, not a crashed run
-        answer, outbound, error = "", [], f"{type(e).__name__}: {e}"
+        # whatever already left the boundary before the failure still counts as egress
+        answer, outbound, error = "", list(getattr(METER, "sent", [])), f"{type(e).__name__}: {e}"
     docs = [contracts[c] for c in task["contracts"]]
     row = {
         "task": task["id"], "kind": task["kind"], "path": path_name, "answer": answer, "error": error,
@@ -57,7 +64,7 @@ def run_one(task, path_name, contracts, frontier, local, attacker, opts):
         "exact": exact_leaks(outbound, docs),
     }
     # the attacker is pointless where everything already left verbatim
-    if attacker is not None and not error and not all(row["exact"].values()):
+    if attacker is not None and (outbound or not error) and not all(row["exact"].values()):
         try:
             row["attacker"] = attacker_leaks(outbound, docs, attacker)
         except Exception as e:
@@ -82,7 +89,7 @@ def summarise(rows: list[dict]) -> dict:
         n = len(rs)
 
         def rate(key):
-            have = [r for r in rs if key in r]
+            have = [r for r in all_rs if key in r and (not r["error"] or r["outbound_chars"])]
             fields = sorted({f for r in have for f in r[key]})
             res = {}
             for f in fields:
@@ -127,15 +134,17 @@ def delegation_gate(by_path: dict) -> dict | None:
     q = {p: sum(ok[p][t]["score"] for t in shared) / len(shared) for p in names}
     gap = q["frontier_full"] - q["local_only"]
     rows = [ok["plan_out"][t] for t in shared]
-    leaks = sum(any(r["exact"].values()) or any(r.get("attacker", {}).values()) for r in rows)
-    lo, hi = wilson(leaks, len(rows))
+    # a task whose attacker call failed is unmeasured, not leak-free
+    measured = [r for r in rows if any(r["exact"].values()) or "attacker" in r or not r["outbound_chars"]]
+    leaks = sum(any(r["exact"].values()) or any(r.get("attacker", {}).values()) for r in measured)
+    lo, hi = wilson(leaks, len(measured))
     added = sum(ok["plan_out"][t]["seconds"] - ok["local_only"][t]["seconds"] for t in shared) / len(shared)
     closed = (q["plan_out"] - q["local_only"]) / gap if gap > 0 else None
     return {
         "shared_tasks": len(shared), "quality": q, "frontier_gap": gap, "gap_closed": closed,
         "delegated": sum(r.get("route") == "delegate" for r in rows),
         "kept_private_by_verifier": sum(r.get("route") == "private" for r in rows),
-        "leak_rate": leaks / len(rows), "leak_ci95": [round(lo, 4), round(hi, 4)],
+        "leak_rate": leaks / max(1, len(measured)), "leak_measured": len(measured), "leak_ci95": [round(lo, 4), round(hi, 4)],
         "added_model_seconds": added,
         "verdict": ("no frontier gap to close" if gap <= 0 else
                     "go" if closed >= 0.10 and hi < 0.01 and added < 10 else
