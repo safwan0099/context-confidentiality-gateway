@@ -91,7 +91,7 @@ was the weaker choice, so it is not the default:
 | Detector | Party names masked | Code names masked | Contact names masked | Seconds per contract (CPU) |
 |---|---|---|---|---|
 | Presidio with spaCy | 92 of 94 | 49 of 50 | 50 of 50 | 0.6 |
-| GLiNER medium | 82 of 94 | 49 of 50 | 49 of 50 | 4.0 |
+| GLiNER medium | 85 of 94 | 50 of 50 | 49 of 50 | 4.3 |
 
 Both miss values, which is why tokenised text can still identify a party.
 
