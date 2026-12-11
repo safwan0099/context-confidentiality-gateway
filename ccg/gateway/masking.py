@@ -111,7 +111,7 @@ def _identifiers(body: dict) -> set[str]:
 
 
 def mask_request(body: dict, tok: Tokenizer) -> dict:
-    tok.keep |= _identifiers(body)
+    tok.keep = _identifiers(body)  # this request's tools only, so a tool dropped later keeps no exemption
     # the second pass masks a value in the texts that came before the one where it was first detected
     return map_texts(map_texts(body, tok.mask), tok.sweep)
 

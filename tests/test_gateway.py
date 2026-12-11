@@ -553,3 +553,12 @@ def test_a_known_value_inside_a_longer_identifier_is_still_masked_and_checked():
     tok._token("PERSON", "Whitfield")
     assert tok.mask("see WhitfieldAccount") == "see [[PERSON_1]]Account"
     assert not verify("the WhitfieldAccount table", "", tok).ok
+
+
+def test_a_dropped_tool_no_longer_exempts_its_name():
+    tok = Tokenizer(use_ner=False)
+    tok._token("PERSON", "Whitfield")
+    tool = {"type": "function", "function": {"name": "Whitfield", "parameters": {"type": "object", "properties": {}}}}
+    body = {"messages": [{"role": "user", "content": "ask Whitfield"}]}
+    assert mask_request({**body, "tools": [tool]}, tok)["messages"][0]["content"] == "ask Whitfield"
+    assert mask_request(body, tok)["messages"][0]["content"] == "ask [[PERSON_1]]"
