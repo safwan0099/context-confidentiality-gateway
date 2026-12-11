@@ -93,8 +93,10 @@ def _gliner_spans(text: str) -> list[tuple[int, int, str]]:
 def whole(value: str) -> re.Pattern:
     """Where `value` occurs. A value of up to four characters only counts as a whole word, so that `max` is
     not found in `maximum`; a longer one counts anywhere, including inside a longer identifier."""
-    if len(value) > 4:
-        return re.compile(re.escape(value))
+    if len(value) > 4:  # but a number is not found inside a longer number: $1000 is not part of $10000
+        before = r"(?<![0-9])" if value[0].isdigit() else ""
+        after = r"(?![0-9]|[,.][0-9])" if value[-1].isdigit() else ""
+        return re.compile(before + re.escape(value) + after)
     return re.compile(rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])")
 
 

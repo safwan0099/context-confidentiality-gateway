@@ -570,3 +570,12 @@ def test_allowed_values_of_a_tool_parameter_are_not_rewritten():
     tool = {"type": "function", "function": {"name": "t", "parameters": params}}
     masked = mask_request({"messages": [], "tools": [tool]}, tok)
     assert masked["tools"][0]["function"]["parameters"] == params
+
+
+def test_an_amount_is_not_matched_inside_a_longer_amount():
+    tok = Tokenizer(use_ner=False)
+    first = tok.mask("pay $1000 now")
+    assert tok.mask("pay $10000 now") not in (first, first.replace(" now", "0 now"))
+    tok2 = Tokenizer(use_ner=False)
+    tok2._token("MONEY", "USD5000")
+    assert verify("options: USD50000", "", tok2).ok and not verify("options: USD5000", "", tok2).ok
