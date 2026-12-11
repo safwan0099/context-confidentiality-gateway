@@ -75,7 +75,8 @@ class Gateway:
         up = self.cfg["upstreams"][which]
         body = {k: v for k, v in body.items() if k not in ("metadata", "user")}
         body.update(model=up["model"], stream=stream, **up.get("extra", {}))
-        headers = {"Authorization": f"Bearer {os.environ.get(up.get('api_key_env', ''), '')}"}
+        key = os.environ.get(up.get("api_key_env") or "", "")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
         url = up["base_url"].rstrip("/") + "/chat/completions"
         if not stream:
             r = await self.client.post(url, json=body, headers=headers)
@@ -124,7 +125,10 @@ class Gateway:
                 result = None
             elif decision.route == "pass":
                 sent(all_text)
-                result = await self.upstream("external", body, stream)
+                try:
+                    result = await self.upstream("external", body, stream)
+                except (UpstreamError, httpx.HTTPError):
+                    result = await private("external_error")
             elif decision.route == "token":
                 result = await self._token(body, stream, session, record, sent, private)
             elif decision.route == "delegate":
@@ -219,6 +223,8 @@ def create_app(cfg: dict, transport: httpx.AsyncBaseTransport | None = None) -> 
     app = FastAPI(title="Context Confidentiality Gateway")
     app.state.gateway = gw
     token = os.environ.get(cfg.get("auth_token_env", ""), "") if cfg.get("auth_token_env") else ""
+    if cfg.get("auth_token_env") and not token:
+        raise RuntimeError(f"auth_token_env is set but ${cfg['auth_token_env']} is empty; refusing to start open")
 
     def context(request: Request, body: dict):
         if token:

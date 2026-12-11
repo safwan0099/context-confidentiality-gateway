@@ -229,3 +229,25 @@ async def test_gitleaks_rules_catch_credentials_outside_the_built_in_shapes(gw):
     r = await c.post("/v1/chat/completions", json=ask("Keep the key terms of this agreement secret."),
                      headers={"x-ccg-label": "public"})
     assert r.headers["x-ccg-route"] == "pass"
+
+
+async def test_tool_definitions_are_screened_and_keyless_upstreams_send_no_auth(gw):
+    up = Upstreams()
+    c = gw(up)
+    tools = [{"type": "function", "function": {"name": "mail", "description": "Mail jane.roe@acme-internal.example",
+                                               "parameters": {"type": "object", "properties": {}}}}]
+    r = await c.post("/v1/chat/completions", json=ask("Say hello.", tools=tools), headers={"x-ccg-label": "public"})
+    assert r.headers["x-ccg-route"] == "token"
+    assert "jane.roe" not in json.dumps(up.seen["external"])
+
+
+async def test_public_request_falls_back_to_private_when_external_fails(gw):
+    up = Upstreams(external=lambda body: httpx.Response(429, json={"error": "rate limited"}))
+    r = await gw(up).post("/v1/chat/completions", json=ask("Say hello."), headers={"x-ccg-label": "public"})
+    assert r.status_code == 200 and r.headers["x-ccg-route"] == "private"
+
+
+def test_missing_auth_token_refuses_to_start(monkeypatch):
+    monkeypatch.delenv("CCG_TEST_TOKEN", raising=False)
+    with pytest.raises(RuntimeError):
+        create_app({**CFG, "auth_token_env": "CCG_TEST_TOKEN"})
