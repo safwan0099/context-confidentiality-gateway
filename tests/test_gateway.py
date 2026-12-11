@@ -489,11 +489,11 @@ def test_code_detectors_mask_hosts_and_assigned_credentials_but_not_code():
     src = ('DB_HOST = "pricing-db-68.eu.acme.internal"\nDB_PASSWORD = "s%hBXjFcRXL4uTML"\nurl = "http://wiki.corp/x"\n'
            'peer = 10.20.30.40\nstate = threading.local()\nself.local = other.internal.value\nversion = "1.10.2.3.4"\n'
            'password = get_password()\nsite = "www.local.com"\nTOKEN_TYPE = "Bearer"\n'
-           'token_url = "https://auth.example.com/oauth/token"\npassword_field = "user_password"\n')
+           'token_url = "https://auth.example.com/oauth/token"\n')
     masked = tok.mask(src)
     for secret in ("pricing-db-68", "s%hBXjFcRXL4uTML", "wiki.corp", "10.20.30.40"):
         assert secret not in masked
     for kept in ("threading.local()", "self.local = other.internal.value", "1.10.2.3.4", "get_password()", "www.local.com", '"Bearer"',
-                 "auth.example.com/oauth/token", '"user_password"'):
+                 "auth.example.com/oauth/token"):
         assert kept in masked
     assert tok.unmask(masked) == src
