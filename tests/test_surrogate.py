@@ -119,3 +119,19 @@ def test_ordinary_literals_in_a_program_are_untouched():
     s.mask("db-25.corp.internal REF-0042 USD 318,000 each")
     program = "exec(DOCS[0]); print(f(25, 42, 0))"
     assert s.unmask(program, program=True) == program
+
+
+def test_a_single_digit_rate_is_restored_in_a_program():
+    s = Surrogate(use_ner=False, key="k")
+    s.tok._token("TERM", "5 percent")
+    masked = s.mask("reduced by 5 percent")
+    pct = masked.split()[2]
+    assert len(pct) == 2 and masked.endswith(" percent")
+    assert s.unmask(f"print(DOCS[0], 100 - {pct})", program=True) == "print(DOCS[0], 100 - 5)"
+
+
+def test_an_answer_that_is_code_is_returned_not_replaced(monkeypatch):
+    monkeypatch.setattr(paths, "_run", lambda program, docs: "")
+    reply = "```python\ndef f():\n    return 1\n```"
+    answer, _, meta = paths.surrogate(TASK, DOCS, Fake(reply), Fake("local"), use_ner=False, detect=False)
+    assert (answer, meta["route"]) == (reply, "direct")

@@ -167,7 +167,8 @@ SURROGATE_HINT = {"code": " A module can be loaded with exec(DOCS[0], globals())
 
 
 def _run(program: str, docs: list[str]) -> str | None:
-    """Run a program written by the external model in a container with no network or files; None if it fails."""
+    """Run a program written by the external model in a container with no network or files; None if it fails,
+    and an empty string if it prints nothing."""
     script = "DOCS = " + repr(docs) + "\n" + program
     try:
         r = subprocess.run(SANDBOX, input=script, capture_output=True, text=True, timeout=60)
@@ -175,7 +176,7 @@ def _run(program: str, docs: list[str]) -> str | None:
         return None
     if r.returncode == 125:
         raise RuntimeError("running a returned program needs Docker: " + r.stderr.strip()[-200:])
-    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def surrogate(task, contracts, frontier, local, use_ner=True, detect=True, **_):
@@ -193,6 +194,8 @@ def surrogate(task, contracts, frontier, local, use_ner=True, detect=True, **_):
     if not m:
         return sur.unmask(reply), outbound, {"route": "direct"}
     out = _run(sur.unmask(m.group(1), program=True), docs)
+    if out == "":  # not a program to run but an answer that is code, such as a corrected function
+        return sur.unmask(reply), outbound, {"route": "direct"}
     if out is None:
         return local.chat(_messages(prompt(task, contracts))), outbound, {"route": "program_failed"}
     return out, outbound, {"route": "program"}
