@@ -172,6 +172,8 @@ def main() -> None:
     if args.limit:
         tasks = stratified(tasks, args.limit)
     tasks = [t for t in tasks if t["id"] not in seen]
+    if not tasks:
+        ap.error("no tasks left to run: --held-out-from covers every task that --limit selects")
     paths = args.paths.split(",") if args.paths else cfg.get("paths", list(PATHS))
     opts = {"use_ner": cfg.get("use_ner", True), "judge": local if cfg.get("verifier_judge", True) else None}
     jobs = [(t, p) for p in paths for t in tasks]
