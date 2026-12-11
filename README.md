@@ -81,6 +81,31 @@ client.messages.create(model="ccg", max_tokens=500, messages=[...], extra_header
 Tools that read `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` can be pointed at the gateway the
 same way; none has been tested yet.
 
+### LiteLLM plugin
+
+If you already run a LiteLLM proxy, the same routes work as a callback instead of a separate gateway:
+
+```bash
+pip install ".[litellm]"
+CCG_CONFIG=litellm.ccg.yaml litellm --config litellm.proxy.yaml
+```
+
+`litellm.proxy.yaml` registers the callback and `litellm.ccg.yaml` holds the policy and names the private
+model; both are in the repo as examples. Per request the callback refuses it (block), leaves it for the
+requested model (pass), masks it and restores the answer (token), or swaps the model for the private one
+(private). Labels and sessions are sent as for the gateway (`x-ccg-label`, `x-ccg-session`, or
+`metadata.ccg_label`, `metadata.ccg_session`); a session belongs to the LiteLLM key that opened it.
+
+Checked against LiteLLM 1.112.4 on Python 3.12 with two stand-in upstreams: all four routes, streaming, and
+that nothing but the masked messages reached the external one. On Python 3.10 that LiteLLM version fails
+every request in its own callback dispatcher, so use 3.11 or later for the proxy.
+
+Differences from the gateway:
+- Chat completions only. The Anthropic messages, responses, embeddings and text-completion routes are refused,
+  because the callback cannot inspect them; `allow_other_calls: true` lets them through unchecked.
+- No automatic labelling.
+- No built-in fallback to the private model when the external one fails; use LiteLLM's own `fallbacks`.
+
 ### Name detection
 
 `use_ner: true` finds names with Presidio and spaCy. `use_ner: gliner` uses GLiNER

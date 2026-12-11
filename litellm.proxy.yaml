@@ -1,0 +1,9 @@
+model_list:
+  - model_name: frontier
+    litellm_params: {model: openai/gpt-6.2-sol, api_base: "https://api.aisa.one/v1", api_key: os.environ/AISA_API_KEY}
+  - model_name: private
+    litellm_params: {model: openai/gpt-oss:20b, api_base: "http://localhost:11434/v1", api_key: none}
+litellm_settings:
+  callbacks: ccg.litellm_plugin.hook
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
