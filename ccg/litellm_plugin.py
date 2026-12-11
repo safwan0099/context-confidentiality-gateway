@@ -112,7 +112,9 @@ class ConfidentialityHook(CustomLogger):
             raise HTTPException(403, {"error": "This request is blocked by the confidentiality policy."})
         if decision.route == "token":
             tok = self._tokenizer(session)
-            masked = await asyncio.to_thread(mask_request, data, tok)
+            # only the parts that are masked are copied; proxy metadata can hold objects that cannot be
+            parts = {k: data[k] for k in ("messages", "tools", "response_format") if k in data}
+            masked = await asyncio.to_thread(mask_request, parts, tok)
             payload = "\n\n".join(texts(masked))
             verdict = verify(payload, "", tok)
             record["tokens"] = len(tok.forward)

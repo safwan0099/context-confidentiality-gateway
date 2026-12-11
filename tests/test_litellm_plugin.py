@@ -1,4 +1,5 @@
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -49,7 +50,8 @@ async def test_routes_pick_the_model_or_refuse(hook):
 
 async def test_token_route_masks_then_restores(hook):
     data = await hook.async_pre_call_hook(
-        KEY, None, ask("Write to jane.doe@acme.com", "internal", metadata={"ccg_call": "forged"}), "acompletion")
+        KEY, None, ask("Write to jane.doe@acme.com", "internal",
+                       metadata={"ccg_call": "forged", "span": threading.Lock()}), "acompletion")
     assert data["model"] == "frontier"
     assert data["messages"][0]["content"] == "Write to [[EMAIL_1]]"
     response = ModelResponse(choices=[{"index": 0, "finish_reason": "stop",
