@@ -102,27 +102,42 @@ Neither PAPILLON variant was run on the contract tasks: the spend cap was reache
 
 ## Confirmation on held-out tasks
 
-The stand-in path was frozen at commit `087e809` and run on the tasks of the 140-task contract sample that the
-70-task sample above did not use (`--limit 140 --held-out-from 70`). The contracts themselves are the same 50; only the tasks
-are new. Of 70 tasks, 58 completed; the provider key reached its spending limit before the last 12 (2 summary,
-10 cross-document) and before any of the 88 held-out code tasks. The code result is therefore **not confirmed**.
+The stand-in path was frozen at commit `087e809` and run on the tasks that the samples above did not use:
+70 contract tasks (`--limit 140 --held-out-from 70`) and 88 code tasks (`--limit 182 --held-out-from 100`). The
+contracts and modules themselves are the same; only the tasks are new. The run was interrupted once by the
+provider key's spending limit and resumed from the cache with no code change to the path. All 158 tasks
+completed with no errors. All paths below are scored on the same tasks.
 
-Contract review, the 58 held-out tasks that completed, all paths scored on the same tasks:
+Contract review, 70 held-out tasks:
 
-| Path | Quality | Tasks with a leaked value (exact) |
-|---|---|---|
-| Frontier, full context | 93.1% | 100% |
-| Local model only | 87.9% | 0% |
-| Tokenise, then frontier | 73.1% | |
-| PAPILLON, unoptimised | 89.6% | |
-| Stand-ins, program-out | 92.1% | 8.6% (5) |
+| Path | Quality | Tasks with a leaked value (exact) | Attacker recovers a value |
+|---|---|---|---|
+| Frontier, full context | 95.2% | 100% | |
+| Local model only | 92.4% | 0% | 0% |
+| Tokenise, then frontier | 63.4% | 18.6% (13) | 11.4% (8) |
+| PAPILLON, unoptimised | 91.4% | 10.0% (7) | 8.6% (6) |
+| Stand-ins, program-out | 93.4% | 10.0% (7) | 8.6% (6) |
 
-- **Quality holds.** The path stays within one point of the frontier and four above the local model. On fee
-  calculations it scores 90% (frontier 100%, local 80%).
-- **Leakage does not.** All five leaks are the five tasks on one contract, where neither the detector nor the
-  local reader found one party name. With the two leaks in the first sample that is 7 of 128 tasks (5.5%) on
-  two of 50 contracts. A missed name leaks in every request on that document.
-- The cross-document tasks, where placeholder masking scored 0%, are not in the 58.
+Code review, 88 held-out tasks:
+
+| Path | Quality | Tasks with a leaked value (exact) | Attacker recovers a value |
+|---|---|---|---|
+| Frontier, full context | 97.7% | 100% | |
+| Local model only | 87.5% | 0% | 0% |
+| Tokenise, then frontier | 95.5% | 100% | 100% |
+| PAPILLON, unoptimised | 89.8% | 11.4% (10) | 9.1% (8) |
+| Stand-ins, program-out | 100% | 0% | 0% |
+
+- **The code result is confirmed.** 88 of 88 correct with no planted value sent, 21 answered by a returned
+  program and 67 directly. With the first sample that is 188 tasks without a leak, which bounds the rate at
+  about 2% (95%).
+- **Contract quality is between the local model and the frontier**, one point above the first and two below
+  the second; on 70 tasks that gap is not a clear gain. The gain is on cross-document tasks (100%, where
+  placeholder masking scores 0%) and fee calculations (90%). Clause extraction is the weak kind (76%). Two
+  returned programs failed and fell back to the local model.
+- **Contract leakage is not solved.** All seven leaks are a party name that neither the detector nor the local
+  reader found: five are the five tasks on one contract, two are cross-document tasks. With the two leaks in
+  the first sample that is 9 of 140 tasks (6.4%). A missed name leaks in every request on that document.
 
 ## Related work
 
