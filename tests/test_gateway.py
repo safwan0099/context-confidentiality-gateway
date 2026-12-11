@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from ccg.gateway import create_app
+from ccg.gateway.app import RESTATE
 from ccg.gateway.masking import StreamUnmasker
 from ccg.gateway.policy import decide
 from ccg.tokenizer import Tokenizer
@@ -116,8 +117,23 @@ async def test_token_stream_restores_tokens_split_across_chunks(gw):
     assert r.text.rstrip().endswith("data: [DONE]")
 
 
+def restater(instruction):
+    """A private model that restates the task when asked to, and answers otherwise."""
+    return lambda body: completion(instruction if body["messages"][0]["content"] == RESTATE else "private answer")
+
+
+async def test_delegate_keeps_a_short_excerpt_in_the_user_turn_private(gw):
+    turn = "Is this enforceable? 'Orchid Freight shall not solicit Varga staff for two years'"
+    for restated, route in (("Assess whether a non-solicitation clause is enforceable.", "delegate"), (turn, "private")):
+        up = Upstreams(private=restater(restated))
+        r = await gw(up).post("/v1/chat/completions", json=ask(turn), headers={"x-ccg-label": "confidential"})
+        assert r.headers["x-ccg-route"] == route
+        assert "Orchid" not in json.dumps(up.seen["external"]) and "two years" not in json.dumps(up.seen["external"])
+
+
 async def test_delegate_sends_only_the_task(gw):
-    up = Upstreams(external=lambda body: completion("1. Find the fee clause. 2. Report the amount."))
+    up = Upstreams(external=lambda body: completion("1. Find the fee clause. 2. Report the amount."),
+                   private=restater("What is the agreed fee?"))
     c = gw(up)
     body = {"model": "ccg", "messages": [{"role": "system", "content": "DOCUMENT:\n" + SECRET_DOC},
                                          {"role": "user", "content": "What is the agreed fee?"}]}

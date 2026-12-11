@@ -9,7 +9,6 @@ policy:
   secrets_route: private        # credentials found in a request force at least this route
   labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
   block_patterns: []            # regexes; a match refuses the request
-delegate: {max_task_chars: 1500}
 use_ner: true
 session_ttl_seconds: 3600
 audit_log: audit.jsonl

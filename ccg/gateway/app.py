@@ -219,13 +219,12 @@ class Gateway:
         if last is None:
             return await private("no_user_task")
         task = "\n".join(texts({"messages": [messages[last]]}))
-        context = "\n\n".join(texts({"messages": messages[:last] + messages[last + 1:]}))
-        if len(task) > self.cfg.get("delegate", {}).get("max_task_chars", 1500):
-            # the request carries its own material: a private model separates the instruction from it
-            context = context + "\n\n" + task
-            restated = await self.upstream("private", {"messages": [
-                {"role": "system", "content": RESTATE}, {"role": "user", "content": task}]}, False)
-            task = restated["choices"][0]["message"].get("content") or ""
+        # the user turn may carry its own material, however short: the private model separates the
+        # instruction from it, and the verifier then treats the original turn as private context
+        context = "\n\n".join(texts({"messages": messages[:last] + messages[last + 1:]})) + "\n\n" + task
+        restated = await self.upstream("private", {"messages": [
+            {"role": "system", "content": RESTATE}, {"role": "user", "content": task}]}, False)
+        task = restated["choices"][0]["message"].get("content") or ""
         tok = self.tokenizer(session)
         masked_task = await asyncio.to_thread(lambda: (tok.mask(context), tok.mask(task))[1])
         verdict = verify(masked_task, context, tok)

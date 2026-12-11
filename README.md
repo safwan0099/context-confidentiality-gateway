@@ -18,7 +18,7 @@ proxy, with streaming and tool calls on both.
 |---|---|---|
 | `pass` | `public` | The request, unchanged. |
 | `token` | `internal` | The request with emails, phones, IBANs, amounts, reference codes and (with NER) names swapped for reversible tokens. The answer is restored locally. |
-| `delegate` | `confidential` | Only the user's task, masked. The external model returns a procedure and the private model applies it to the material. |
+| `delegate` | `confidential` | Only the user's task, restated by the private model without names, numbers or quotations, then masked. The external model returns a procedure and the private model applies it to the material. |
 | `private` | `restricted` | Nothing. The private model answers. |
 | `block` | `prohibited` | Nothing. The request is refused with 403. |
 
