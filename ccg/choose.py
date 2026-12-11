@@ -28,15 +28,17 @@ def _leaked(row: dict) -> bool | None:
 def choose(rows: list[dict], min_quality: float = 0.9, max_leak: float = 0.0) -> list[dict]:
     cells = defaultdict(list)
     for r in rows:
-        if not r["error"]:
-            cells[r["kind"], r["path"]].append(r)
+        cells[r["kind"], r["path"]].append(r)
     out = []
     for kind in sorted({k for k, _ in cells}):
         stats = {}
         for (k, path), rs in cells.items():
             if k != kind:
                 continue
-            measured = [x for x in map(_leaked, rs) if x is not None]
+            measured = [x for x in map(_leaked, rs) if x is not None]  # a failed task may still have leaked
+            rs = [r for r in rs if not r["error"]]
+            if not rs:
+                continue
             stats[path] = {"path": path, "n": len(rs), "quality": sum(r["score"] for r in rs) / len(rs),
                            "seconds": sum(r["seconds"] for r in rs) / len(rs),
                            "leak": sum(measured) / len(measured) if measured else None,
