@@ -91,7 +91,10 @@ def _gliner_spans(text: str) -> list[tuple[int, int, str]]:
 
 @lru_cache(maxsize=4096)
 def whole(value: str) -> re.Pattern:
-    """`value` where it is not part of a longer word, so a short value does not match inside ordinary words."""
+    """Where `value` occurs. A value of up to four characters only counts as a whole word, so that `max` is
+    not found in `maximum`; a longer one counts anywhere, including inside a longer identifier."""
+    if len(value) > 4:
+        return re.compile(re.escape(value))
     return re.compile(rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])")
 
 
@@ -143,7 +146,7 @@ class Tokenizer:
         return "".join(parts)
 
     def sweep(self, text: str) -> str:
-        """Mask the values already known in this session wherever they recur as whole words."""
+        """Mask the values already known in this session wherever they recur."""
         known = sorted((v for v in self.forward if v not in self.keep), key=len, reverse=True)
         parts = re.split(r"(\[\[[A-Z]+_\d+\]\])", text)  # odd parts are tokens already placed
         for i in range(0, len(parts), 2):

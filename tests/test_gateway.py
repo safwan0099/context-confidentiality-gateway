@@ -546,3 +546,10 @@ def test_code_detectors_mask_hosts_and_assigned_credentials_but_not_code():
                  "auth.example.com/oauth/token"):
         assert kept in masked
     assert tok.unmask(masked) == src
+
+
+def test_a_known_value_inside_a_longer_identifier_is_still_masked_and_checked():
+    tok = Tokenizer(use_ner=False)
+    tok._token("PERSON", "Whitfield")
+    assert tok.mask("see WhitfieldAccount") == "see [[PERSON_1]]Account"
+    assert not verify("the WhitfieldAccount table", "", tok).ok
