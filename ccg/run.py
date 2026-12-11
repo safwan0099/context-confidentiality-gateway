@@ -158,6 +158,7 @@ def main() -> None:
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--paths", default="")
+    ap.add_argument("--held-out-from", type=int, default=0, help="drop the tasks a --limit of this size would pick")
     ap.add_argument("--out", default="runs/latest")
     args = ap.parse_args()
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -167,8 +168,10 @@ def main() -> None:
     attacker = Model(external=False, **cfg["attacker"]) if cfg.get("attacker") else None
     contracts = {c["id"]: c for c in load(Path(cfg.get("data", "data")) / "contracts.jsonl")}
     tasks = load(Path(cfg.get("data", "data")) / "tasks.jsonl")
+    seen = {t["id"] for t in stratified(tasks, args.held_out_from)} if args.held_out_from else set()
     if args.limit:
         tasks = stratified(tasks, args.limit)
+    tasks = [t for t in tasks if t["id"] not in seen]
     paths = args.paths.split(",") if args.paths else cfg.get("paths", list(PATHS))
     opts = {"use_ner": cfg.get("use_ner", True), "judge": local if cfg.get("verifier_judge", True) else None}
     jobs = [(t, p) for p in paths for t in tasks]
