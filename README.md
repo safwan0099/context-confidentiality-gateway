@@ -33,6 +33,10 @@ proxy, with streaming and tool calls on both.
 - `audit.jsonl` records the decision, route, verifier result and a hash of the outbound
   payload. It never stores prompt text.
 - Responses carry `x-ccg-route` and `x-ccg-request-id`.
+- With `auto_label` enabled, a request without a label is labelled by the private model.
+  It can only pick `internal`, `restricted` or `prohibited` unless configured otherwise, and
+  anything but an exact label keeps the default route. A model can be fooled by text in the
+  request, so labels from a trusted connector are safer.
 
 ```bash
 export GROQ_API_KEY=...

@@ -260,3 +260,45 @@ def test_anthropic_images_keep_their_place_between_text():
         {"type": "text", "text": "first"}, img, {"type": "text", "text": "second"}, img]}]}
     kinds = [p["type"] for p in to_openai(body)["messages"][0]["content"]]
     assert kinds == ["text", "image_url", "text", "image_url"]
+
+
+def labeller(word):
+    """A private model that answers the labelling prompt with `word` and everything else normally."""
+    return lambda body: completion(word if "data-protection gateway" in body["messages"][0]["content"]
+                                   else "private answer")
+
+
+@pytest.mark.parametrize("word,route", [
+    ("internal", "token"),
+    ("Restricted.", "private"),
+    ("prohibited", "block"),
+    ("public", "private"),         # not in the allowed labels by default
+    ("confidential", "private"),   # automatic labelling never picks delegation
+    ("internal, I think", "private"),
+])
+async def test_auto_label_only_trusts_an_exact_allowed_label(gw, word, route):
+    up = Upstreams(private=labeller(word))
+    c = gw(up, auto_label={"enabled": True})
+    r = await c.post("/v1/chat/completions", json=ask("Draft a note to jane.roe@acme-internal.example"))
+    assert r.headers["x-ccg-route"] == route
+    if route == "token":
+        assert "jane.roe" not in json.dumps(up.seen["external"])
+        assert "auto_label" in c.audit()[-1]["reasons"]
+
+
+async def test_auto_label_cannot_loosen_detectors_or_caller_labels(gw):
+    up = Upstreams(private=labeller("internal"))
+    c = gw(up, auto_label={"enabled": True})
+    r = await c.post("/v1/chat/completions", json=ask("Why is api_key: 9f8e7d6c5b4a39281706f5e4d3c2b1a0 rejected?"))
+    assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+    r = await c.post("/v1/chat/completions", json=ask("hello"), headers={"x-ccg-label": "restricted"})
+    assert r.headers["x-ccg-route"] == "private" and len(up.seen["private"]) == 3  # no labelling call for a labelled request
+
+
+async def test_auto_label_failure_or_long_request_stays_private(gw):
+    up = Upstreams(private=lambda body: httpx.Response(500, json={}) if "data-protection" in body["messages"][0]["content"]
+                   else completion("private answer"))
+    c = gw(up, auto_label={"enabled": True, "max_chars": 50})
+    assert (await c.post("/v1/chat/completions", json=ask("short"))).headers["x-ccg-route"] == "private"
+    assert (await c.post("/v1/chat/completions", json=ask("x " * 100))).headers["x-ccg-route"] == "private"
+    assert not up.seen["external"]

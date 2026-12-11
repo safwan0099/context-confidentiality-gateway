@@ -14,3 +14,6 @@ use_ner: true
 session_ttl_seconds: 3600
 audit_log: /audit/audit.jsonl
 auth_token_env: CCG_TOKEN
+# auto_label: when a request carries no label, the private model picks one of these. Anything else,
+# a failed call, or a request longer than max_chars keeps the default route. Off by default.
+# auto_label: {enabled: true, labels: [internal, restricted, prohibited], max_chars: 12000}
