@@ -9,7 +9,7 @@ policy:
   secrets_route: private        # credentials found in a request force at least this route
   labels: {public: pass, internal: token, confidential: delegate, restricted: private, prohibited: block}
   block_patterns: []            # regexes; a match refuses the request
-use_ner: true
+use_ner: true   # true: Presidio with spaCy; gliner: GLiNER (pip install ".[gliner]"); false: patterns only
 session_ttl_seconds: 3600
 audit_log: audit.jsonl
 # auth_token_env: CCG_TOKEN     # require a bearer token from clients; comma-separate one per caller

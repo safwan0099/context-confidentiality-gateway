@@ -82,6 +82,19 @@ client.messages.create(model="ccg", max_tokens=500, messages=[...], extra_header
 Tools that read `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` can be pointed at the gateway the
 same way; none has been tested yet.
 
+### Name detection
+
+`use_ner: true` finds names with Presidio and spaCy. `use_ner: gliner` uses GLiNER
+(`urchade/gliner_medium-v2.1`, Apache 2.0) instead. On the 50 benchmark contracts GLiNER
+was the weaker choice, so it is not the default:
+
+| Detector | Party names masked | Code names masked | Contact names masked | Seconds per contract (CPU) |
+|---|---|---|---|---|
+| Presidio with spaCy | 92 of 94 | 49 of 50 | 50 of 50 | 0.6 |
+| GLiNER medium | 82 of 94 | 49 of 50 | 49 of 50 | 4.0 |
+
+Both miss values, which is why tokenised text can still identify a party.
+
 ### Policy presets and audit summary
 
 `policy: {preset: legal}` (or `finance`, `code`) loads a starting policy from `ccg/policies/`:

@@ -6,6 +6,7 @@ tokenising proxy misses.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -50,10 +51,33 @@ def _presidio():
     return AnalyzerEngine(nlp_engine=provider.create_engine())
 
 
+GLINER_LABELS = {"person": "PERSON", "company": "ORG", "organization": "ORG", "project code name": "CODENAME"}
+
+
+@lru_cache(maxsize=1)
+def _gliner():
+    try:
+        from gliner import GLiNER
+    except ImportError:
+        return None
+    return GLiNER.from_pretrained(os.environ.get("CCG_GLINER_MODEL", "urchade/gliner_medium-v2.1"))
+
+
+def _gliner_spans(text: str) -> list[tuple[int, int, str]]:
+    """GLiNER reads a few hundred words at a time, so the text goes through in overlapping pieces."""
+    model = _gliner()
+    if model is None:
+        return []
+    size, step = 1200, 1000
+    starts = list(range(0, max(1, len(text) - (size - step)), step))
+    found = model.batch_predict_entities([text[a:a + size] for a in starts], list(GLINER_LABELS), threshold=0.5)
+    return [(a + e["start"], a + e["end"], GLINER_LABELS[e["label"]]) for a, ents in zip(starts, found) for e in ents]
+
+
 @dataclass
 class Tokenizer:
     """Session-scoped: the same value always maps to the same token, and the map never leaves."""
-    use_ner: bool = True
+    use_ner: bool | str = True  # True: Presidio with spaCy; "gliner": GLiNER; False: patterns only
     forward: dict = field(default_factory=dict)
     reverse: dict = field(default_factory=dict)
 
@@ -67,7 +91,9 @@ class Tokenizer:
     def _spans(self, text: str) -> list[tuple[int, int, str]]:
         spans = [(m.start(), m.end(), kind) for kind, rx in PATTERNS.items() for m in rx.finditer(text)]
         spans += [(a, b, "SECRET") for a, b, _ in secrets.find(text)]
-        if self.use_ner:
+        if self.use_ner == "gliner":
+            spans += _gliner_spans(text)
+        elif self.use_ner:
             engine = _presidio()
             if engine is not None:
                 for r in engine.analyze(text=text, language="en", entities=list(NER_TYPES)):

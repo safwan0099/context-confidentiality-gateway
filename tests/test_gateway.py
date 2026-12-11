@@ -451,3 +451,17 @@ async def test_delegate_keeps_a_turn_without_text_private(gw):
     r = await gw(up).post("/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": content}]},
                           headers={"x-ccg-label": "confidential"})
     assert r.headers["x-ccg-route"] == "private" and not up.seen["external"]
+
+
+def test_gliner_spans_are_mapped_back_across_pieces(monkeypatch):
+    from ccg import tokenizer
+
+    class Fake:
+        def batch_predict_entities(self, pieces, labels, threshold):
+            return [[{"start": p.index("Zed"), "end": p.index("Zed") + 7, "label": "company"}] if "Zed" in p else []
+                    for p in pieces]
+
+    monkeypatch.setattr(tokenizer, "_gliner", lambda: Fake())
+    text = "x " * 900 + "Zed Ltd signs."
+    tok = tokenizer.Tokenizer(use_ner="gliner")
+    assert tok.mask(text).endswith("[[ORG_1]] signs.") and tok.forward == {"Zed Ltd": "[[ORG_1]]"}
